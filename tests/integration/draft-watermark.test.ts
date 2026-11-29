@@ -191,6 +191,39 @@ describe("approval makes the PUBLIC REDACTED VERSION copy", () => {
   });
 });
 
+describe("REGRESSION (commit d17b3da): approveRebuttal() itself never touches storage", () => {
+  it("approves without fetching the document, even when storage is down", async () => {
+    const { approveRebuttal } = await import("@/services/moderation.service");
+    fetchSpy.mockImplementation(async () => {
+      throw new Error("storage must not be contacted by approveRebuttal");
+    });
+    const w = await world();
+    const row = await approveRebuttal(w.rebuttal.id, w.moderator.id, "ok");
+    expect(row.status).toBe("APPROVED");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(row.watermarkedUrl).toBeNull();
+  });
+
+  it("the throwing watermark helper is gone and the service does not import a watermarker", () => {
+    const src = fs.readFileSync(path.join(ROOT, "src/services/moderation.service.ts"), "utf8");
+    expect(src).not.toMatch(/import[^;]*pdf-watermark/);
+    const wm = fs.readFileSync(path.join(ROOT, "src/services/pdf-watermark.service.ts"), "utf8");
+    expect(wm).not.toContain("watermarkRebuttalDocument");
+  });
+
+  it("a scanned or broken PDF is still approved through the route and flagged, with a retry available", async () => {
+    stored = Buffer.from("%PDF-1.4 not really a pdf");
+    const w = await world();
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await approve(w.rebuttal.id, w.moderator);
+    errSpy.mockRestore();
+    expect(res.status).toBe(200);
+    const row = await testDb.rebuttal.findUniqueOrThrow({ where: { id: w.rebuttal.id } });
+    expect(row.status).toBe("APPROVED");
+    expect(row.watermarkStatus).toBe("FAILED");
+  });
+});
+
 describe("uploads must be markable", () => {
   async function asMember() {
     const { user, org } = await createOrgWithUser({});

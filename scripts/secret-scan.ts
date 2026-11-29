@@ -49,7 +49,14 @@ export const FILENAME_RULES: ContentRule[] = [
   { rule: "sql-file-outside-migrations", pattern: /^(?!.*prisma\/migrations\/[^/]+\/migration\.sql$).*\.sql$/ },
 ];
 
-const FILENAME_ALLOW = [/(^|\/)\.env\.example$/];
+const FILENAME_ALLOW = [
+  /(^|\/)\.env\.example$/,
+  // Backup tooling and its docs/tests, by exact path. These hold no data;
+  // any other file with "backup" in its name is still flagged.
+  /^scripts\/backup\.sh$/,
+  /^docs\/BACKUP_RESTORE_RUNBOOK\.md$/,
+  /^tests\/unit\/backup-scripts\.test\.ts$/,
+];
 const ALLOW_MARKER = "secret-scan:allow";
 const SKIP_CONTENT = [/^package-lock\.json$/, /^src\/generated\//, /\.(png|jpe?g|gif|ico|webp|pdf|docx|woff2?)$/i];
 

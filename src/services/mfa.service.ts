@@ -1,4 +1,4 @@
-import { randomInt, timingSafeEqual } from "crypto";
+import { createHmac, hkdfSync, randomInt, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/mailer";
 import { describeMailError } from "@/lib/log-safe";
@@ -83,6 +83,23 @@ export function generateOTP(): string {
   return randomInt(100000, 1000000).toString();
 }
 
+/**
+ * Login codes are stored as HMAC-SHA256(key, email + code), never in plain
+ * text. A 6-digit code has only 10^6 values, so an unkeyed hash of a leaked
+ * table could be reversed instantly; the key lives outside the database.
+ * It is derived from JWT_SECRET with HKDF, so rotating JWT_SECRET also
+ * invalidates codes still pending (they expire after 5 minutes anyway).
+ */
+function otpKey(): Buffer {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error("JWT_SECRET is not defined");
+  return Buffer.from(hkdfSync("sha256", secret, "carehomes-mfa-otp", "otp-hmac-v1", 32));
+}
+
+export function hashOtp(email: string, code: string): string {
+  return createHmac("sha256", otpKey()).update(`${email.toLowerCase()}\n${code}`).digest("hex");
+}
+
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
@@ -119,7 +136,7 @@ export async function createMfaOtp(email: string) {
   await prisma.mfaOtp.create({
     data: {
       email,
-      code: otp,
+      codeHash: hashOtp(email, otp),
       expiresAt,
       attempts: 0,
       used: false,
@@ -180,8 +197,8 @@ export async function verifyMfaOtp(
     return false;
   }
 
-  const expected = Buffer.from(record.code);
-  const given = Buffer.from(String(code));
+  const expected = Buffer.from(record.codeHash, "hex");
+  const given = Buffer.from(hashOtp(email, String(code)), "hex");
   const matches =
     expected.length === given.length && timingSafeEqual(expected, given);
 

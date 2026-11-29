@@ -36,6 +36,7 @@ import {
   createOrg,
   createMembership,
 } from "../helpers/db";
+import { lastOtpEmailedTo } from "../helpers/otp";
 import { buildRequest, authCookie } from "../helpers/http";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as login } from "@/app/api/auth/login/route";
@@ -150,7 +151,7 @@ describe("security-relevant actions are recorded, without email addresses", () =
       body: { otp: "000000" },
       cookies: { "mfa-pending": pending },
     }));
-    const otp = await testDb.mfaOtp.findFirstOrThrow({ where: { email }, orderBy: { createdAt: "desc" } });
+    const otp = { code: lastOtpEmailedTo(email) };
     const verified = await verify(buildRequest("http://localhost/api/auth/verify", {
       method: "POST",
       body: { otp: otp.code },

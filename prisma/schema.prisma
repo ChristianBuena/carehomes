@@ -322,7 +322,9 @@ model Facility {
 model MfaOtp {
   id        String   @id @default(cuid())
   email     String
-  code      String
+  // HMAC-SHA256 of email + code (src/services/mfa.service.ts). The code
+  // itself is never stored.
+  codeHash  String
   expiresAt DateTime
 
   attempts Int     @default(0)

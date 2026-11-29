@@ -95,6 +95,7 @@ import {
   createFacility,
   createRebuttal,
 } from "../helpers/db";
+import { lastOtpEmailedTo } from "../helpers/otp";
 import { buildRequest, authCookie } from "../helpers/http";
 import { setRequestHeaders, clearRequestContext } from "../helpers/nextRequestContext";
 
@@ -229,8 +230,8 @@ async function signupAndLogin(email: string) {
   );
   const setCookie = loginRes.headers.get("set-cookie") ?? "";
   const pending = /mfa-pending=([^;]+)/.exec(setCookie)?.[1] ?? "";
-  const otp = await testDb.mfaOtp.findFirst({ where: { email }, orderBy: { createdAt: "desc" } });
-  return { signupRes, loginRes, pending, otp: otp?.code ?? "" };
+  const sent = (await testDb.mfaOtp.count({ where: { email } })) > 0;
+  return { signupRes, loginRes, pending, otp: sent ? lastOtpEmailedTo(email) : "" };
 }
 
 function signedWebhookRequest(payload: object) {

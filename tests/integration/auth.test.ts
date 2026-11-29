@@ -7,6 +7,7 @@ vi.mock("@/lib/mailer", () => ({
 import { resetDb, testDb, disconnectDb } from "../helpers/db";
 import { buildRequest } from "../helpers/http";
 import { sendEmail } from "@/lib/mailer";
+import { lastOtpEmailedTo } from "../helpers/otp";
 
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as login } from "@/app/api/auth/login/route";
@@ -164,11 +165,12 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
     const pending = loginRes.cookies.get("mfa-pending")!.value;
 
     const otpRecord = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa3@example.com" } });
+    const otpCode = lastOtpEmailedTo("mfa3@example.com");
 
     const verifyRes = await verify(
       buildRequest("http://localhost/api/auth/verify", {
         method: "POST",
-        body: { otp: otpRecord.code },
+        body: { otp: otpCode },
         cookies: { "mfa-pending": pending },
       })
     );
@@ -230,13 +232,14 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
     }
 
     const otpRecord = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa5@example.com" } });
+    const otpCode = lastOtpEmailedTo("mfa5@example.com");
     expect(otpRecord.used).toBe(true); // invalidated after max attempts
 
     // Even the CORRECT code is now rejected because the OTP is invalidated.
     const finalRes = await verify(
       buildRequest("http://localhost/api/auth/verify", {
         method: "POST",
-        body: { otp: otpRecord.code },
+        body: { otp: otpCode },
         cookies: { "mfa-pending": pending },
       })
     );
@@ -253,11 +256,12 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
     );
     const pending = loginRes.cookies.get("mfa-pending")!.value;
     const otpRecord = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa6@example.com" } });
+    const otpCode = lastOtpEmailedTo("mfa6@example.com");
 
     const first = await verify(
       buildRequest("http://localhost/api/auth/verify", {
         method: "POST",
-        body: { otp: otpRecord.code },
+        body: { otp: otpCode },
         cookies: { "mfa-pending": pending },
       })
     );
@@ -266,7 +270,7 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
     const second = await verify(
       buildRequest("http://localhost/api/auth/verify", {
         method: "POST",
-        body: { otp: otpRecord.code },
+        body: { otp: otpCode },
         cookies: { "mfa-pending": pending },
       })
     );
@@ -283,6 +287,7 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
     );
     const pending = loginRes.cookies.get("mfa-pending")!.value;
     const otpRecord = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa7@example.com" } });
+    const otpCode = lastOtpEmailedTo("mfa7@example.com");
 
     // Force expiry directly in the DB (equivalent to waiting 5+ minutes).
     await testDb.mfaOtp.update({
@@ -293,7 +298,7 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
     const res = await verify(
       buildRequest("http://localhost/api/auth/verify", {
         method: "POST",
-        body: { otp: otpRecord.code },
+        body: { otp: otpCode },
         cookies: { "mfa-pending": pending },
       })
     );
@@ -361,5 +366,62 @@ describe("POST /api/auth/logout", () => {
     const res = await logout(buildRequest("http://localhost/api/auth/logout", { method: "POST" }));
     expect(res.status).toBe(200);
     expect(res.cookies.get("auth-token")?.value).toBe("");
+  });
+});
+
+describe("REGRESSION: login codes are hashed at rest (implementation-fixes step 4)", () => {
+  async function loginAs(email: string) {
+    await signup(buildRequest("http://localhost/api/auth/signup", {
+      method: "POST",
+      body: { name: "Test", email, password: "password123", confirmPassword: "password123" },
+    }));
+    const res = await login(buildRequest("http://localhost/api/auth/login", {
+      method: "POST",
+      body: { email, password: "password123" },
+    }));
+    return res.cookies.get("mfa-pending")!.value;
+  }
+
+  it("the database holds an HMAC of the code, never the code, and no plain-text column exists", async () => {
+    const { createHash } = await import("node:crypto");
+    await loginAs("hash1@example.com");
+    const code = lastOtpEmailedTo("hash1@example.com");
+    const row = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "hash1@example.com" } });
+    expect(row.codeHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(row)).not.toContain(code);
+    // Keyed: an unkeyed SHA-256 of the same input does not match.
+    expect(row.codeHash).not.toBe(createHash("sha256").update(`hash1@example.com\n${code}`).digest("hex"));
+    expect(row.codeHash).not.toBe(createHash("sha256").update(code).digest("hex"));
+    const cols = await testDb.$queryRaw<Array<{ column_name: string }>>`
+      SELECT column_name FROM information_schema.columns WHERE table_name = 'MfaOtp'`;
+    expect(cols.map((c) => c.column_name)).not.toContain("code");
+  });
+
+  it("the emailed code still works once, then is refused (single use kept)", async () => {
+    const pending = await loginAs("hash2@example.com");
+    const code = lastOtpEmailedTo("hash2@example.com");
+    const ok = await verify(buildRequest("http://localhost/api/auth/verify", { method: "POST", body: { otp: code }, cookies: { "mfa-pending": pending } }));
+    expect(ok.status).toBe(200);
+    const again = await verify(buildRequest("http://localhost/api/auth/verify", { method: "POST", body: { otp: code }, cookies: { "mfa-pending": pending } }));
+    expect(again.status).toBe(401);
+  });
+
+  it("submitting the stored hash itself is refused", async () => {
+    const pending = await loginAs("hash3@example.com");
+    const row = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "hash3@example.com" } });
+    const res = await verify(buildRequest("http://localhost/api/auth/verify", { method: "POST", body: { otp: row.codeHash }, cookies: { "mfa-pending": pending } }));
+    expect([400, 401]).toContain(res.status);
+    expect(res.cookies.get("auth-token")?.value).toBeFalsy();
+    // And the hash truncated to 6 characters is not the code either.
+    const res2 = await verify(buildRequest("http://localhost/api/auth/verify", { method: "POST", body: { otp: row.codeHash.slice(0, 6) }, cookies: { "mfa-pending": pending } }));
+    expect(res2.status).not.toBe(200);
+  });
+
+  it("the migration deletes existing codes and is marked DESTRUCTIVE", async () => {
+    const fs = await import("node:fs");
+    const sql = fs.readFileSync("prisma/migrations/20261130100000_hash_mfa_otp_codes/migration.sql", "utf8");
+    expect(sql).toContain("DESTRUCTIVE");
+    expect(sql).toMatch(/DELETE FROM "MfaOtp";/);
+    expect(sql.indexOf('DELETE FROM "MfaOtp"')).toBeLessThan(sql.indexOf('ADD COLUMN "codeHash"'));
   });
 });

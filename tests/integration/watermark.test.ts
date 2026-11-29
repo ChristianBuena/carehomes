@@ -379,7 +379,8 @@ describe("D. Watermark — the 'text-searchable' check", () => {
     expect(isPdfFile(Buffer.alloc(0))).toBe(false);
   });
 
-  it.fails("FAILS [High]: an ordinary text PDF (compressed content streams, as almost every PDF writer produces) is accepted (actual: rejected as 'a scanned image' — the check searches the raw bytes for the letters 'BT' and 'ET')", async () => {
+  // Was it.fails; fixed by commit b7a9eb5 (streams are inflated before the BT/ET check).
+  it("FIXED D-3 (was FAILS [High]): an ordinary text PDF (compressed content streams, as almost every PDF writer produces) is accepted", async () => {
     const real = await buildRealTextPdf({ text: "This PDF has real, selectable text." });
     // Sanity: the text really is in the document.
     expect(contentHasText((await pageContents(real))[0], "This PDF has real, selectable text.")).toBe(true);

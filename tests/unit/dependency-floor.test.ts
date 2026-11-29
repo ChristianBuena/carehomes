@@ -1,7 +1,10 @@
 /**
  * Release blocker S-3: next@16.2.6 had critical advisories (RCE in the Image
  * Optimization API, middleware bypass, Server Action DoS). The last advisory
- * range in `npm audit` ended at <=16.4.0, so 16.4.1 is the floor.
+ * range in `npm audit` ended at <=16.4.0, so 16.4.1 was the floor.
+ * 2026-11-29: next 16.0.0 to 16.4.4 has further advisories (GHSA-mfr8-8qww-v76h,
+ * GHSA-vc7v-qv4w-wrv8, GHSA-7qx7-33qx-rqx2) and `next build` / `next dev` refuse
+ * to run on them. The floor is now 16.4.5.
  *
  * Fails if a lockfile change or a downgrade brings a vulnerable version back.
  */
@@ -26,9 +29,10 @@ function atLeast(version: string, floor: string): boolean {
 }
 
 const FLOORS: Record<string, string> = {
-  next: "16.4.1",
-  "@next/third-parties": "16.4.1",
-  "eslint-config-next": "16.4.1",
+  next: "16.4.5",
+  "@next/third-parties": "16.4.5",
+  "eslint-config-next": "16.4.5",
+  "@next/bundle-analyzer": "16.4.5",
 };
 
 describe("security floors for installed dependencies", () => {

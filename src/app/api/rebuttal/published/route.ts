@@ -16,7 +16,6 @@ export async function GET() {
         id: true,
         title: true,
         content: true,
-        watermarkedUrl: true, // Only the protected watermarked copy
         createdAt: true,
         updatedAt: true,
         facility: {

@@ -1,9 +1,11 @@
 import { createUploadthing, type FileRouter } from "uploadthing/next";
+import { UploadThingError } from "uploadthing/server";
 import { getSessionUser } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/services/audit.service";
 import { uploadThingPrivateFiles } from "@/services/file-storage.service";
+import { assertWithinStorageLimit, StorageLimitExceededError } from "@/services/storage.service";
 
 const f = createUploadthing();
 
@@ -26,7 +28,7 @@ export const ourFileRouter = {
         },
         image: { maxFileSize: MAX_FILE_SIZE, maxFileCount: 10, ...ACL },
     })
-        .middleware(async () => {
+        .middleware(async ({ files }) => {
             // Auth check
             const cookieStore = await cookies();
             const token = cookieStore.get("auth-token")?.value;
@@ -35,6 +37,18 @@ export const ourFileRouter = {
 
             const user = await getSessionUser(token);
             if (!user) throw new Error("Unauthorized");
+
+            // Per-organization storage limit, checked before UploadThing
+            // accepts the file (src/services/storage.service.ts).
+            const incoming = (files ?? []).reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+            try {
+                await assertWithinStorageLimit(user.userId, incoming);
+            } catch (err) {
+                if (err instanceof StorageLimitExceededError) {
+                    throw new UploadThingError({ code: "FORBIDDEN", message: err.message });
+                }
+                throw err;
+            }
 
             return { userId: user.userId };
         })

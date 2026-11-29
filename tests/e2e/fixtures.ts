@@ -66,7 +66,7 @@ export const getRebuttalWatermark = (id: string) =>
 type MemberFile = { id: string; filename: string; fileUrl: string };
 type ShareLink = { id: string; token: string };
 
-export const createMemberFile = (args: { userId: string; filename?: string }) => run<MemberFile>("createMemberFile", args);
+export const createMemberFile = (args: { userId: string; filename?: string; fileSize?: number }) => run<MemberFile>("createMemberFile", args);
 export const createShareLink = (args: {
   userId: string;
   shareAll?: boolean;

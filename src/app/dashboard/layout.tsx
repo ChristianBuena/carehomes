@@ -87,6 +87,12 @@ const NAV_LINKS: Array<{ name: string; href: string; icon: typeof Home; permissi
     permission: "manage_users",
   },
   {
+    name: "Storage",
+    href: "/dashboard/storage",
+    icon: HardDrive,
+    permission: "manage_users",
+  },
+  {
     name: "Manage Facilities",
     href: "/dashboard/facilities/manage",
     icon: Settings,

@@ -75,7 +75,7 @@ export async function claimFacility(facilityId: string) {
     revalidatePath(`/dashboard/facilities`);
 
     return { success: true };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Claim facility error:", err);
     return { success: false, error: "An unexpected error occurred while claiming the facility." };
   }

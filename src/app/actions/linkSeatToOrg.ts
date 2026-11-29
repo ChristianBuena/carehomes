@@ -68,7 +68,7 @@ export async function linkSeatToOrg(
 
     revalidatePath("/dashboard/users");
     return { success: true };
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Link seat error:", err);
     return { success: false, error: "Failed to link seat to organization" };
   }

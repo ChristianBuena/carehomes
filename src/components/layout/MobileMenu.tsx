@@ -20,9 +20,13 @@ export function MobileMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
   const { user, loading, isAuthenticated } = useAuth();
 
-  useEffect(() => {
+  // Close the menu when the route changes (adjusting state during render,
+  // https://react.dev/learn/you-might-not-need-an-effect).
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setIsOpen(false);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

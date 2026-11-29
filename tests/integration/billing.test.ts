@@ -14,7 +14,7 @@ const { mockSubscriptionsRetrieve, mockCheckoutCreate, mockPortalCreate } = vi.h
 // checkout session / portal session creation) so no real Stripe API is hit.
 vi.mock("@/lib/stripe", async () => {
   const Stripe = (await import("stripe")).default;
-  const real = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: "2026-05-27.dahlia" as any });
+  const real = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: "2026-05-27.dahlia" });
   return {
     stripe: {
       webhooks: real.webhooks,

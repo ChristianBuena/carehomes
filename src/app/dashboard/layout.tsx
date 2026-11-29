@@ -21,10 +21,10 @@ import {
   HardDrive,
 } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
-import { hasPermission } from "@/lib/permissions";
+import { hasPermission, type Permission } from "@/lib/permissions";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 
-const NAV_LINKS = [
+const NAV_LINKS: Array<{ name: string; href: string; icon: typeof Home; permission: Permission | null }> = [
   { name: "Dashboard", href: "/dashboard", icon: Home, permission: null },
   {
     name: "My Facilities",
@@ -135,7 +135,7 @@ export default function DashboardLayout({
 
     return (
       item.permission === null ||
-      hasPermission(user.role, item.permission as any)
+      hasPermission(user.role, item.permission)
     );
   });
 

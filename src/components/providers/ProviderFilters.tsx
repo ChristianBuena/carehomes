@@ -28,10 +28,13 @@ export function ProviderFilters({ providers }: ProviderFiltersProps) {
   const [localSearch, setLocalSearch] = useState(search);
   const debouncedSearch = useDebounce(localSearch, 300);
 
-  // Sync local search when URL changes externally
-  useEffect(() => {
+  // Sync local search when the URL changes externally (adjusting state
+  // during render instead of in an effect).
+  const [syncedSearch, setSyncedSearch] = useState(search);
+  if (syncedSearch !== search) {
+    setSyncedSearch(search);
     setLocalSearch(search);
-  }, [search]);
+  }
 
   // Push debounced search to URL
   useEffect(() => {

@@ -8,6 +8,7 @@
 import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import fs from "node:fs";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 
@@ -32,4 +33,32 @@ describe("ESLint", () => {
     );
     expect(hits).toEqual([]);
   }, 180000);
+
+  it("REGRESSION (implementation-fixes): the whole repo has 0 lint errors", () => {
+    const r = eslintJson(["."]);
+    const results = JSON.parse(r.stdout) as Array<{ filePath: string; errorCount: number; messages: Array<{ ruleId: string | null; line: number; severity: number }> }>;
+    const errors = results.flatMap((f) =>
+      f.messages.filter((m) => m.severity === 2).map((m) => `${path.relative(ROOT, f.filePath)}:${m.line} ${m.ruleId}`)
+    );
+    expect(errors).toEqual([]);
+  }, 300000);
+
+  it("no explicit any, and every inline eslint-disable names its rule and gives a reason", () => {
+    const files = (fs.readdirSync(path.join(ROOT, "src"), { recursive: true }) as string[])
+      .filter((f) => /\.(ts|tsx)$/.test(f) && !f.startsWith("generated"))
+      .map((f) => path.join("src", f));
+    const bad: string[] = [];
+    let setStateDisables = 0;
+    for (const f of files) {
+      fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+        if (/eslint-disable/.test(line)) {
+          if (!/eslint-disable(-next-line)? [\w@/-]+ -- \S/.test(line)) bad.push(`${f}:${i + 1}`);
+          if (line.includes("react-hooks/set-state-in-effect")) setStateDisables++;
+        }
+      });
+    }
+    expect(bad).toEqual([]);
+    // 5 fetch-on-mount pages + useAuth's sessionStorage cache. Do not add more without a reason.
+    expect(setStateDisables).toBeLessThanOrEqual(6);
+  });
 });

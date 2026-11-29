@@ -90,8 +90,8 @@ export function TakedownRequestForm() {
         slaDeadline: json.slaDeadline,
       });
       reset();
-    } catch (err: any) {
-      setSubmitError(err.message || "Failed to submit request. Please try again.");
+    } catch (err: unknown) {
+      setSubmitError((err instanceof Error && err.message) || "Failed to submit request. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

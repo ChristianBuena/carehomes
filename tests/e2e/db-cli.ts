@@ -26,22 +26,22 @@ async function main() {
       await resetDb();
       break;
     case "createOrg":
-      result = await createOrg(args as any);
+      result = await createOrg(args as Parameters<typeof createOrg>[0]);
       break;
     case "createMembership":
-      result = await createMembership(args as any);
+      result = await createMembership(args as Parameters<typeof createMembership>[0]);
       break;
     case "createUser":
-      result = await createUser(args as any);
+      result = await createUser(args as Parameters<typeof createUser>[0]);
       break;
     case "createFacility":
-      result = await createFacility(args as any);
+      result = await createFacility(args as Parameters<typeof createFacility>[0]);
       break;
     case "createRebuttal":
-      result = await createRebuttal(args as any);
+      result = await createRebuttal(args as Parameters<typeof createRebuttal>[0]);
       break;
     case "createMemberFile":
-      result = await createMemberFile(args as any);
+      result = await createMemberFile(args as Parameters<typeof createMemberFile>[0]);
       break;
     case "createShareLink": {
       const a = args as { userId: string; shareAll?: boolean; fileIds?: string[]; expiresAt?: string | null; revokedAt?: string | null };

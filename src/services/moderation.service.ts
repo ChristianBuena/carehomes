@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
 import { RebuttalStatus } from "@/generated/prisma/enums";
-import { watermarkRebuttalDocument } from "@/services/pdf-watermark.service";
 
 // Creation of audit log entry
 async function createModerationLog({
@@ -38,15 +37,13 @@ export async function approveRebuttal(
     where: { id, deletedAt: null },
   });
 
-  let watermarkedUrl = existing.watermarkedUrl;
-  if (existing.documentUrl && !watermarkedUrl) {
-    watermarkedUrl = await watermarkRebuttalDocument(existing.documentUrl);
-  }
+  // The approved copy ("PUBLIC REDACTED VERSION") is made AFTER this by
+  // createApprovedCopy (src/services/approved-copy.service.ts), which never
+  // throws: a storage or document problem must not block approval (SOW 11.2).
   const rebuttal = await prisma.rebuttal.update({
     where: { id },
     data: {
       status: RebuttalStatus.APPROVED,
-      watermarkedUrl,
     },
   });
 

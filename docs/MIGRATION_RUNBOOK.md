@@ -280,3 +280,47 @@ The code no longer hands out storage URLs and fetches files with signed URLs. Th
 3. Settings, Security: turn on "Strict transformations" so nobody can request derived versions of stored files.
 4. Settings, Security: check "PDF and ZIP files delivery". The app fetches PDFs server-side with signed URLs; if your account blocks PDF delivery, enable it (signed delivery only).
 5. Confirm: a stored `Rebuttal.documentUrl` opened in a private browser window is refused.
+
+---
+
+# Part 3: login codes hashed, file scan status (branch `implementation-fixes`, 2026-11-30)
+
+Two migrations, applied to `carehomes_test` only. Not run against dev or production.
+
+| Order | Migration | What it does | Destructive? |
+|---|---|---|---|
+| 9 | `20261130100000_hash_mfa_otp_codes` | `DELETE FROM "MfaOtp"`; drops column `code`; adds `codeHash TEXT NOT NULL` | **Yes, by design.** Every row in `MfaOtp` (pending login codes) is deleted. Codes expire after 5 minutes, so the only effect is that anyone signing in at that moment must request a new code. No other table is touched |
+| 10 | `20261130120000_add_member_file_scan_status` | `CREATE TYPE "FileScanStatus"`; `ALTER TABLE "MemberFile" ADD COLUMN "scanStatus" ... DEFAULT 'NOT_SCANNED'`, `"scannedAt"`, `"scanSignature"` | No. One type, three columns with a default or nullable. Existing files become `NOT_SCANNED`. Safe to apply before the code |
+
+## P3.1 Order
+
+Apply the migration and deploy the new code together (same maintenance window). Old code reading `MfaOtp.code` fails after the migration; new code reading `codeHash` fails before it. A login attempt in the gap gets an error and can simply retry.
+
+## P3.2 Steps
+
+Same as Part 1 sections 2 to 5. Expected pending list: this migration (plus any from Parts 1 and 2 not applied yet).
+
+## P3.3 Note
+
+The code is stored as HMAC-SHA256 keyed from `JWT_SECRET` (`src/services/mfa.service.ts`). Rotating `JWT_SECRET` (docs/SECRET_ROTATION.md) logs everyone out and also invalidates codes still pending; users request a new code.
+
+## P3.4 Rollback
+
+Rolling back cannot restore deleted codes (they were short-lived anyway).
+
+```sql
+BEGIN;
+DELETE FROM "MfaOtp";
+ALTER TABLE "MfaOtp" DROP COLUMN "codeHash";
+ALTER TABLE "MfaOtp" ADD COLUMN "code" TEXT NOT NULL;
+COMMIT;
+```
+
+then `npx prisma migrate resolve --rolled-back 20261130100000_hash_mfa_otp_codes` and deploy the previous application version.
+
+## P3.5 Sign-off
+
+| Database | Status checked | Backup taken (file, size) | Deploy run | Verification passed | By / date |
+|---|---|---|---|---|---|
+| dev (`carehomes`) | | | | | |
+| production | | | | | |

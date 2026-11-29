@@ -59,14 +59,15 @@ export default function IncidentsDashboardPage() {
       }
 
       setIncidents(list);
-    } catch (err: any) {
-      setError(err.message || "An error occurred");
+    } catch (err: unknown) {
+      setError((err instanceof Error && err.message) || "An error occurred");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount/on-filter: state is set from the request, not derived; a data-fetching library would replace this pattern (docs/IMPLEMENTATION_COUNT.md).
     fetchIncidents();
   }, [statusFilter]);
 

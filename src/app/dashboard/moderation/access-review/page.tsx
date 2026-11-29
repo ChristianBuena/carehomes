@@ -36,6 +36,14 @@ interface ReviewUser {
   } | null;
 }
 
+function daysSince(date: string | null): string {
+  if (!date) return "Never reviewed";
+  const days = Math.floor(
+    (Date.now() - new Date(date).getTime()) / (1000 * 60 * 60 * 24)
+  );
+  return `${days} days ago`;
+}
+
 export default function AccessReviewPage() {
   const router = useRouter();
   const [users, setUsers] = useState<ReviewUser[]>([]);
@@ -67,6 +75,7 @@ export default function AccessReviewPage() {
   }, [router]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount/on-filter: state is set from the request, not derived; a data-fetching library would replace this pattern (docs/IMPLEMENTATION_COUNT.md).
     fetchUsers();
   }, [fetchUsers]);
 
@@ -100,13 +109,6 @@ export default function AccessReviewPage() {
     }
   };
 
-  const daysSince = (date: string | null): string => {
-    if (!date) return "Never reviewed";
-    const days = Math.floor(
-      (Date.now() - new Date(date).getTime()) / (1000 * 60 * 60 * 24)
-    );
-    return `${days} days ago`;
-  };
 
   if (loading) {
     return (

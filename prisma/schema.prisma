@@ -322,7 +322,9 @@ model Facility {
 model MfaOtp {
   id        String   @id @default(cuid())
   email     String
-  code      String
+  // HMAC-SHA256 of email + code (src/services/mfa.service.ts). The code
+  // itself is never stored.
+  codeHash  String
   expiresAt DateTime
 
   attempts Int     @default(0)
@@ -574,6 +576,17 @@ enum FileType {
   OTHER
 }
 
+/// Malware scan state of a member file. NOT_SCANNED: uploaded while
+/// scanning was off (CLAMAV_HOST unset). PENDING: waiting for the scanner.
+/// ERROR: the scanner could not be reached; retried on the next download.
+enum FileScanStatus {
+  NOT_SCANNED
+  PENDING
+  CLEAN
+  INFECTED
+  ERROR
+}
+
 model MemberFile {
   id          String   @id @default(cuid())
   filename    String   // original filename
@@ -586,6 +599,11 @@ model MemberFile {
   // CATEGORIZATION
   label       String?  // optional user-defined label
   isQsfDoc    Boolean  @default(false) // true if this is a QSF governance document
+
+  // MALWARE SCAN (src/services/malware-scan.service.ts)
+  scanStatus    FileScanStatus @default(NOT_SCANNED)
+  scannedAt     DateTime?
+  scanSignature String?  // signature name reported by ClamAV when INFECTED
 
   // SOFT DELETE
   deletedAt   DateTime?

@@ -2,6 +2,8 @@
  * Security headers, applied in next.config.ts. Kept here so tests can import
  * them without loading the Next.js config.
  */
+import { dsnOrigin } from "../lib/error-tracking";
+
 const isDev = process.env.NODE_ENV === "development";
 const isProd = process.env.NODE_ENV === "production";
 
@@ -21,13 +23,17 @@ const isProd = process.env.NODE_ENV === "production";
  * Stripe Checkout and the billing portal are full-page redirects, not frames
  * or scripts, so Stripe needs no entry. Fonts are self-hosted by next/font.
  */
+// Optional browser error tracking (src/lib/error-tracking.ts): allow only the
+// configured DSN's host, and only when NEXT_PUBLIC_SENTRY_DSN is set.
+const sentryOrigin = dsnOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN);
+
 export const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://www.googletagmanager.com`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data: https://www.googletagmanager.com https://*.google-analytics.com",
   "font-src 'self'",
-  "connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.uploadthing.com",
+  `connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.uploadthing.com${sentryOrigin ? ` ${sentryOrigin}` : ""}`,
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",

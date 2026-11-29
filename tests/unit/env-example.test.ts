@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 /** Read by libraries, not by name in our source. */
 const LIBRARY_VARS = ["UPLOADTHING_TOKEN"];
 /** Set by Next.js or the host, never by us. */
-const PLATFORM_VARS = ["NODE_ENV"];
+const PLATFORM_VARS = ["NODE_ENV", "NEXT_RUNTIME"];
 
 function exampleVars(): Map<string, string> {
   const text = fs.readFileSync(path.join(ROOT, ".env.example"), "utf8");

@@ -8,6 +8,7 @@ import { v2 as cloudinary } from "cloudinary";
 import type { ActionResult } from "@/types/action-result";
 import { detectMarkableKind } from "@/services/pdf-watermark.service";
 import { auditContextFromHeaders, recordAudit } from "@/services/audit.service";
+import { scanBytes, scanningEnabled } from "@/services/malware-scan.service";
 
 cloudinary.config({
   cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
@@ -62,6 +63,28 @@ const UNSUPPORTED_DOCUMENT =
  */
 async function isMarkableUpload(file: File): Promise<boolean> {
   return detectMarkableKind(new Uint8Array(await file.slice(0, 8).arrayBuffer())) !== null;
+}
+
+/**
+ * Malware scan BEFORE the document leaves the server (src/services/malware-scan.service.ts).
+ * Returns a message to show the member when the upload must be refused, or
+ * null to continue. Does nothing while scanning is off (CLAMAV_HOST unset).
+ */
+async function scanRebuttalUpload(file: File, userId: string): Promise<string | null> {
+  if (!scanningEnabled()) return null;
+  const verdict = await scanBytes(new Uint8Array(await file.arrayBuffer()));
+  if (verdict.status === "CLEAN") return null;
+  if (verdict.status === "INFECTED") {
+    await recordAudit({
+      action: "FILE_MALWARE_DETECTED",
+      actorId: userId,
+      targetType: "RebuttalUpload",
+      metadata: { signature: verdict.signature },
+    });
+    return "This file was flagged by the malware scanner and was not uploaded.";
+  }
+  console.error(`[scan] Rebuttal upload could not be scanned: ${verdict.reason}`);
+  return "The file could not be checked for malware. Please try again in a few minutes.";
 }
 
 /** Uploads a rebuttal document to Cloudinary and returns its URL. */
@@ -141,6 +164,8 @@ export async function submitRebuttal(formData: FormData): Promise<ActionResult> 
       if (!process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME) {
         return fail("Cloudinary configuration is missing in the environment variables.");
       }
+      const scanRefusal = await scanRebuttalUpload(file, user.userId);
+      if (scanRefusal) return fail(scanRefusal);
 
       try {
         documentUrl = await uploadDocument(file);
@@ -219,6 +244,8 @@ export async function updateRebuttal(rebuttalId: string, formData: FormData): Pr
       if (!process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME) {
         return fail("Cloudinary configuration is missing in the environment variables.");
       }
+      const scanRefusal = await scanRebuttalUpload(file, user.userId);
+      if (scanRefusal) return fail(scanRefusal);
 
       try {
         documentUrl = await uploadDocument(file);

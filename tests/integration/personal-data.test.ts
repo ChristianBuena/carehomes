@@ -152,7 +152,9 @@ describe("email addresses are not logged", () => {
     await createMfaOtp(EMAIL);
     sendMail.mockRejectedValueOnce(new Error(`550 <${EMAIL}> unknown`));
     await createMfaOtp(EMAIL).catch(() => undefined);
-    const codes = (await testDb.mfaOtp.findMany({ where: { email: EMAIL } })).map((o) => o.code);
+    // Codes are stored hashed; take them from what was handed to the mail transport.
+    const codes = sendMail.mock.calls.map((c) => /Your OTP is: (\d{6})/.exec(String((c[0] as { text?: string }).text))?.[1] ?? "").filter(Boolean);
+    expect(codes.length).toBe(2);
     const out = logged.join("\n");
     expect(out).not.toContain(EMAIL);
     for (const c of codes) expect(out).not.toContain(c);

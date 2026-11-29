@@ -25,10 +25,9 @@ function LoginContent() {
     password: "",
   });
 
-  useEffect(() => {
-    const successMessage = searchParams.get("success");
-    if (successMessage) setSuccess(successMessage);
-  }, [searchParams]);
+  // A success message can come from the URL (e.g. after signup) or from this
+  // page (OTP resent); the page's own message wins once it is set.
+  const shownSuccess = success || searchParams.get("success") || "";
 
   useEffect(() => {
     let interval: NodeJS.Timeout;
@@ -169,9 +168,9 @@ function LoginContent() {
             {error}
           </div>
         )}
-        {success && (
+        {shownSuccess && (
           <div className="bg-[var(--color-success)]/10 border border-[var(--color-success)]/20 text-[var(--color-success)] px-4 py-3 rounded mb-4">
-            {success}
+            {shownSuccess}
           </div>
         )}
 

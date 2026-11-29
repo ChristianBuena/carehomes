@@ -125,6 +125,30 @@ describe("Public API routes leak no email, password hash, document URL or owner 
     expect(Object.keys(row).sort()).toEqual(["content", "createdAt", "facility", "id", "title", "updatedAt"]);
   });
 
+  it("REGRESSION (commit b7a9eb5): GET /api/rebuttal/published exposes only allowlisted fields, at every level", async () => {
+    const w = await world();
+    const rows = JSON.parse(await (await getPublished()).text()) as Array<Record<string, unknown>>;
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(Object.keys(row).sort()).toEqual(["content", "createdAt", "facility", "id", "title", "updatedAt"]);
+      expect(Object.keys(row.facility as Record<string, unknown>).sort()).toEqual(["id", "name", "slug"]);
+    }
+    const text = JSON.stringify(rows);
+    expectClean(text, w);
+    // No storage host of any provider, and no document field name at all.
+    for (const needle of ["cloudinary", "ufs.sh", "utfs.io", "uploadthing", "documentUrl", "watermarkedUrl", "@"]) {
+      expect(text).not.toContain(needle);
+    }
+  });
+
+  it("REGRESSION (commit b7a9eb5): the published route source selects no document or user field", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/app/api/rebuttal/published/route.ts", "utf8");
+    for (const field of ["documentUrl", "watermarkedUrl", "user:", "email", "include:"]) {
+      expect(src.replace(/\/\/.*$/gm, "")).not.toContain(field);
+    }
+  });
+
   it("GET /api/rebuttal/[id] refuses anonymous callers for approved and pending rebuttals", async () => {
     const w = await world();
     for (const r of [w.approved, w.pending]) {

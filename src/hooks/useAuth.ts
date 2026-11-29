@@ -54,6 +54,7 @@ export function useAuth() {
     // 1. Instantly use cache on mount to prevent long loading flash
     const cached = readCache();
     if (cached) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is client-only; reading it at first render would differ from the server render (hydration mismatch).
       setUser(cached);
       setIsAuthenticated(true);
       setLoading(false);

@@ -9,6 +9,11 @@ import { CheckCircle, Users, Building2, FileText, ClipboardCheck, Settings, Cred
 import { hasPermission, canClaimFacility } from "@/lib/permissions";
 import { OnboardingChecklist } from "@/components/dashboard/OnboardingChecklist";
 
+/** Whole days since `date`, read at request time (this page is rendered per request). */
+function daysSinceDate(date: Date | string): number {
+  return (Date.now() - new Date(date).getTime()) / (1000 * 60 * 60 * 24);
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -78,7 +83,7 @@ export default async function DashboardPage({
   const canClaim = membership && hasActiveMembership ? canClaimFacility(membership.plan, facilityCount) : false;
 
   // Onboarding checklist conditions (accounts < 30 days old and not yet finished all milestones)
-  const accountAgeDays = (Date.now() - new Date(dbUser.createdAt).getTime()) / (1000 * 60 * 60 * 24);
+  const accountAgeDays = daysSinceDate(dbUser.createdAt);
   const isNewAccount = accountAgeDays <= 30;
   const hasCompletedOnboarding = hasActiveMembership && facilityCount > 0 && rebuttalCount > 0;
   const showOnboardingChecklist = dbUser.role === "MEMBER" && isNewAccount && !hasCompletedOnboarding;

@@ -10,6 +10,7 @@ import {
   StoredFileUnavailableError,
 } from "@/services/file-storage.service";
 import { auditContextFromRequest, recordAudit } from "@/services/audit.service";
+import { blockedDownloadBody, gateMemberFileDownload } from "@/services/malware-scan.service";
 
 /**
  * GET /api/files/[id]/download — the owner (or an ADMIN) downloads a member
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const file = await prisma.memberFile.findFirst({
     where: { id, deletedAt: null },
-    select: { id: true, userId: true, filename: true, fileKey: true, fileUrl: true, mimeType: true },
+    select: { id: true, userId: true, filename: true, fileKey: true, fileUrl: true, mimeType: true, scanStatus: true },
   });
   // Same answer for "missing" and "not yours", so ids cannot be probed.
   if (!file || (file.userId !== user.userId && !hasPermission(user.role, "manage_users"))) {
@@ -36,6 +37,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   } catch (err) {
     if (err instanceof StoredFileUnavailableError) return storageErrorResponse();
     throw err;
+  }
+
+  // Malware scan gate (src/services/malware-scan.service.ts).
+  const gate = await gateMemberFileDownload(file, bytes);
+  if (gate !== "ok") {
+    const blocked = blockedDownloadBody(gate);
+    return NextResponse.json(blocked.body, { status: blocked.status });
   }
 
   await recordAudit({

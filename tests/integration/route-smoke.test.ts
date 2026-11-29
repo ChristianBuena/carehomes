@@ -95,6 +95,7 @@ import {
   createFacility,
   createRebuttal,
 } from "../helpers/db";
+import { lastOtpEmailedTo } from "../helpers/otp";
 import { buildRequest, authCookie } from "../helpers/http";
 import { setRequestHeaders, clearRequestContext } from "../helpers/nextRequestContext";
 
@@ -229,8 +230,8 @@ async function signupAndLogin(email: string) {
   );
   const setCookie = loginRes.headers.get("set-cookie") ?? "";
   const pending = /mfa-pending=([^;]+)/.exec(setCookie)?.[1] ?? "";
-  const otp = await testDb.mfaOtp.findFirst({ where: { email }, orderBy: { createdAt: "desc" } });
-  return { signupRes, loginRes, pending, otp: otp?.code ?? "" };
+  const sent = (await testDb.mfaOtp.count({ where: { email } })) > 0;
+  return { signupRes, loginRes, pending, otp: sent ? lastOtpEmailedTo(email) : "" };
 }
 
 function signedWebhookRequest(payload: object) {
@@ -735,6 +736,10 @@ const CASES: SmokeCase[] = [
         buildRequest(`http://localhost/api/rebuttal/${w.pending.id}`, { method: "DELETE", cookies: w.memberCookies }),
         withParams({ id: w.pending.id })
       ),
+  },
+  {
+    id: "src/app/api/health/route.ts#GET",
+    run: (_w, r) => r.GET(buildRequest("http://localhost/api/health"), noParams),
   },
   {
     id: "src/app/api/rebuttal/published/route.ts#GET",

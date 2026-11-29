@@ -1,3 +1,4 @@
+# See docs/DEPLOY.md. Values come from .env next to this file (never committed).
 services:
   db:
     image: postgres:15
@@ -12,41 +13,59 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d carehomes"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   app:
     build:
       context: .
       dockerfile: Dockerfile
+      # Public values only: they are inlined into the browser bundle.
       args:
-        JWT_SECRET: ${JWT_SECRET}
-        DATABASE_URL: ${DATABASE_URL}
-        EMAIL_USER: ${EMAIL_USER}
-        EMAIL_PASS: ${EMAIL_PASS}
-        STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
-        STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
-        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
-        STRIPE_PRICE_A: ${STRIPE_PRICE_A}
-        STRIPE_PRICE_B: ${STRIPE_PRICE_B}
-        STRIPE_PRICE_C: ${STRIPE_PRICE_C}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?set NEXT_PUBLIC_APP_URL in .env}
+        NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: ${NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME:-}
+        NEXT_PUBLIC_CLOUDINARY_API_KEY: ${NEXT_PUBLIC_CLOUDINARY_API_KEY:-}
+        NEXT_PUBLIC_GA_MEASUREMENT_ID: ${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
+        NEXT_PUBLIC_NOTION_KB_URL: ${NEXT_PUBLIC_NOTION_KB_URL:-}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+      # The build reads the database (home page facility count). Mounted as a
+      # BuildKit secret, never stored in an image layer. Set BUILD_DATABASE_URL
+      # to a database the BUILD machine can reach (see docs/DEPLOY.md).
+      secrets:
+        - database_url
     container_name: carehomes-app
     restart: always
     ports:
       - "3000:3000"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    # Every runtime variable (JWT_SECRET, EMAIL_*, STRIPE_*, CLOUDINARY_API_SECRET,
+    # UPLOADTHING_*, SENTRY_DSN, ...) comes from .env at RUN time only.
+    env_file: .env
     environment:
       NODE_ENV: production
-      JWT_SECRET: ${JWT_SECRET}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/carehomes
-      EMAIL_USER: ${EMAIL_USER}
-      EMAIL_PASS: ${EMAIL_PASS}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
-      STRIPE_PRICE_A: ${STRIPE_PRICE_A}
-      STRIPE_PRICE_B: ${STRIPE_PRICE_B}
-      STRIPE_PRICE_C: ${STRIPE_PRICE_C}
-    env_file: .env
+
+  # Optional malware scanning (docs/FILE_SCANNING.md). Off by default: start it
+  # with `docker compose --profile scanning up -d` and set CLAMAV_HOST=clamav
+  # in .env. Free and open source; needs about 1.5 GB of RAM for signatures.
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: carehomes-clamav
+    profiles: ["scanning"]
+    restart: always
+    # No published port: only the app reaches clamd, on the compose network.
+    volumes:
+      - clamav_db:/var/lib/clamav
+
+secrets:
+  database_url:
+    environment: BUILD_DATABASE_URL
 
 volumes:
   db_data:
+  clamav_db:

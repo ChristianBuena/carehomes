@@ -18,7 +18,12 @@ describe("scanFilename", () => {
     (f) => expect(scanFilename(f).length).toBeGreaterThan(0)
   );
 
-  it.each([".env.example", "prisma/migrations/20260512115623_init/migration.sql", "src/app/page.tsx"])("allows %s", (f) =>
+  it.each(["scripts/backup.sql", "backup.tar.gz", "docs/backup-2026.md", "scripts/backup.sh.bak", "other/scripts/backup.sh", "db_backup"])(
+    "still flags backup-named file %s (only three exact paths are allowed)",
+    (f) => expect(scanFilename(f).length).toBeGreaterThan(0)
+  );
+
+  it.each([".env.example", "prisma/migrations/20260512115623_init/migration.sql", "src/app/page.tsx", "scripts/backup.sh", "docs/BACKUP_RESTORE_RUNBOOK.md", "tests/unit/backup-scripts.test.ts"])("allows %s", (f) =>
     expect(scanFilename(f)).toEqual([])
   );
 });

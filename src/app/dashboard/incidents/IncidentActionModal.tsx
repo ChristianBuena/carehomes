@@ -67,8 +67,8 @@ export function IncidentActionModal({
         onRefresh();
         onClose();
       }, 1500);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to process resolution");
+    } catch (err: unknown) {
+      setErrorMsg((err instanceof Error && err.message) || "Failed to process resolution");
     } finally {
       setIsProcessing(false);
     }
@@ -103,8 +103,8 @@ export function IncidentActionModal({
         onRefresh();
         onClose();
       }, 2000);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Emergency takedown failed");
+    } catch (err: unknown) {
+      setErrorMsg((err instanceof Error && err.message) || "Emergency takedown failed");
     } finally {
       setIsProcessing(false);
     }

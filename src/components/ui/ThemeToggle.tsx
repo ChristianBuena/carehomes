@@ -23,16 +23,19 @@ interface ThemeToggleProps {
   className?: string;
 }
 
+const subscribeNothing = () => () => {};
+
 export function ThemeToggle({
   variant = "button",
   className,
 }: ThemeToggleProps) {
   const { theme, setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = React.useState(false);
-
-  React.useEffect(() => {
-    setMounted(true);
-  }, []);
+  // false during server render and hydration, true afterwards.
+  const mounted = React.useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false
+  );
 
   // Hydration fallback with matching dimensions to prevent layout shifts
   if (!mounted) {

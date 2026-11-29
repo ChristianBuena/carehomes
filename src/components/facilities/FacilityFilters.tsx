@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { ChevronDown, ChevronUp } from "lucide-react";
 
@@ -121,7 +121,9 @@ export function FacilityFilters({ onFilterChange }: FacilityFiltersProps) {
   // URL params without listing `searchParams` as a dep (which would recreate
   // the callback on every URL change and cause an infinite re-render loop).
   const searchParamsRef = useRef(searchParams);
-  searchParamsRef.current = searchParams;
+  useEffect(() => {
+    searchParamsRef.current = searchParams;
+  }, [searchParams]);
 
   const pushParams = useCallback(
     (updater: (p: URLSearchParams) => void) => {

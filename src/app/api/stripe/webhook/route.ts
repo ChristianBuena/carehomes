@@ -8,6 +8,11 @@ import Stripe from "stripe";
 import { TIER_FACILITY_LIMITS } from "@/lib/permissions";
 import { recordAudit } from "@/services/audit.service";
 
+// Fields this handler reads that are not on the typed objects of the pinned
+// Stripe API version. Read the same way as before; only the types are named.
+type LegacySubscriptionFields = { current_period_end?: number };
+type LegacyInvoiceFields = { subscription?: string | null };
+
 // Display copy only — facility limits come from TIER_FACILITY_LIMITS (the single source of truth).
 const tierConfig: Record<string, { label: string; price: string }> = {
   TIER_A: { label: "Tier A", price: "$300/year" },
@@ -71,8 +76,8 @@ export async function POST(req: Request) {
       sig,
       process.env.STRIPE_WEBHOOK_SECRET!
     );
-  } catch (err: any) {
-    console.error("Webhook signature verification failed:", err.message);
+  } catch (err: unknown) {
+    console.error("Webhook signature verification failed:", err instanceof Error ? err.message : "unknown error");
     return new NextResponse("Webhook Error", { status: 400 });
   }
 
@@ -111,7 +116,7 @@ export async function POST(req: Request) {
         let nextBillingDate: Date | undefined;
         if (session.subscription) {
           const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
-          endDate = new Date((subscription as any).current_period_end * 1000);
+          endDate = new Date(Number((subscription as unknown as LegacySubscriptionFields).current_period_end) * 1000);
           nextBillingDate = endDate;
         }
 
@@ -188,7 +193,7 @@ export async function POST(req: Request) {
       // 2. SUBSCRIPTION RENEWED (invoice paid successfully)
       case "invoice.payment_succeeded": {
         const invoice = event.data.object as Stripe.Invoice;
-        const subscriptionId = (invoice as any).subscription as string;
+        const subscriptionId = (invoice as unknown as LegacyInvoiceFields).subscription as string;
 
         if (!subscriptionId) break;
 
@@ -196,7 +201,7 @@ export async function POST(req: Request) {
 
         // Fetch subscription to get the accurate updated period end
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-        const endDate = new Date((subscription as any).current_period_end * 1000);
+        const endDate = new Date(Number((subscription as unknown as LegacySubscriptionFields).current_period_end) * 1000);
 
         await prisma.membership.updateMany({
           where: { stripeSubscriptionId: subscriptionId },
@@ -233,7 +238,7 @@ export async function POST(req: Request) {
       // 3. SUBSCRIPTION PAYMENT FAILED
       case "invoice.payment_failed": {
         const invoice = event.data.object as Stripe.Invoice;
-        const subscriptionId = (invoice as any).subscription as string;
+        const subscriptionId = (invoice as unknown as LegacyInvoiceFields).subscription as string;
 
         if (!subscriptionId) break;
 
@@ -277,7 +282,7 @@ export async function POST(req: Request) {
       // 4. UPCOMING INVOICE (3-day reminder)
       case "invoice.upcoming": {
         const invoice = event.data.object as Stripe.Invoice;
-        const subscriptionId = (invoice as any).subscription as string;
+        const subscriptionId = (invoice as unknown as LegacyInvoiceFields).subscription as string;
 
         if (!subscriptionId) break;
 

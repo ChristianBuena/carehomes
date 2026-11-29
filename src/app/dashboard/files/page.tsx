@@ -244,6 +244,7 @@ export default function FilesPage() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Fetch-on-mount/on-filter: state is set from the request, not derived; a data-fetching library would replace this pattern (docs/IMPLEMENTATION_COUNT.md).
     fetchFiles();
     fetchShareLinks();
   }, [fetchFiles, fetchShareLinks]);

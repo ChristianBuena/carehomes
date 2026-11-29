@@ -199,6 +199,15 @@ to be listed here as "confirmed bug" are fixed; see KNOWN_ISSUES.md.
 - Soft-deletes.
 - 200 / 401 / 403 / 404 as expected.
 
+### `GET /api/health`
+
+Public, no session. For uptime monitors and load balancers. Runs `SELECT 1` against the database with a 3 second timeout.
+
+- `200 {"status":"ok","database":"ok","checkedAt":"<ISO time>"}`
+- `503 {"status":"error","database":"error","checkedAt":"<ISO time>"}`
+
+Never returns error text, versions, hosts or environment values. `Cache-Control: no-store`.
+
 ### `GET /api/rebuttal/published`
 - Auth: none. Returns only `status: APPROVED`, non-deleted rebuttals (confirmed).
 - **Open findings (round 3):** every row is returned whole, so the public

@@ -738,6 +738,10 @@ const CASES: SmokeCase[] = [
       ),
   },
   {
+    id: "src/app/api/health/route.ts#GET",
+    run: (_w, r) => r.GET(buildRequest("http://localhost/api/health"), noParams),
+  },
+  {
     id: "src/app/api/rebuttal/published/route.ts#GET",
     run: (_w, r) => r.GET(buildRequest("http://localhost/api/rebuttal/published"), noParams),
   },

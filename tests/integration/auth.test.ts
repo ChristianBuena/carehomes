@@ -164,7 +164,7 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
     );
     const pending = loginRes.cookies.get("mfa-pending")!.value;
 
-    const otpRecord = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa3@example.com" } });
+    await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa3@example.com" } }); // a code row exists
     const otpCode = lastOtpEmailedTo("mfa3@example.com");
 
     const verifyRes = await verify(
@@ -255,7 +255,7 @@ describe("Login + MFA flow (POST /api/auth/login then /api/auth/verify)", () => 
       })
     );
     const pending = loginRes.cookies.get("mfa-pending")!.value;
-    const otpRecord = await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa6@example.com" } });
+    await testDb.mfaOtp.findFirstOrThrow({ where: { email: "mfa6@example.com" } }); // a code row exists
     const otpCode = lastOtpEmailedTo("mfa6@example.com");
 
     const first = await verify(

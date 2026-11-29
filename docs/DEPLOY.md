@@ -14,6 +14,7 @@ Related: `docs/MIGRATION_RUNBOOK.md` (database migrations), `docs/BACKUP_RESTORE
 | Payments | Stripe Checkout, Billing Portal, webhook `POST /api/stripe/webhook` | Webhook endpoint and signing secret set in the Stripe dashboard |
 | Email | Gmail SMTP (`EMAIL_USER`, `EMAIL_PASS`) | Sends login codes and notifications |
 | Error tracking | Optional Sentry (`SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`) | Off when empty |
+| Malware scanning | Optional ClamAV (`clamav` service, profile `scanning`; `CLAMAV_HOST`) | Off when empty. `docs/FILE_SCANNING.md` |
 
 ## 2. Environment variables
 
@@ -22,7 +23,7 @@ The full list, with placeholders, is `.env.example`; `tests/unit/env-example.tes
 Two kinds, and the difference matters:
 
 - **Build-time (public, inlined into the browser bundle):** every `NEXT_PUBLIC_*` variable. They are passed as build arguments (`docker-compose.yml`, `build.args`). Changing one requires a **rebuild**, not just a restart.
-- **Runtime (server only):** `DATABASE_URL`, `JWT_SECRET`, `EMAIL_USER`, `EMAIL_PASS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_A/B/C`, `CLOUDINARY_API_SECRET`, `UPLOADTHING_TOKEN`, `UPLOADTHING_PRIVATE_FILES`, `SENTRY_DSN`, `STORAGE_LIMIT_MB_TIER_A/B/C` (per-organization file storage limit in MB; empty = no cap; usage at `/dashboard/storage`). Read from `.env` when the container starts (`env_file`). They are never build arguments and never stored in the image (`tests/unit/docker.test.ts`).
+- **Runtime (server only):** `DATABASE_URL`, `JWT_SECRET`, `EMAIL_USER`, `EMAIL_PASS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_A/B/C`, `CLOUDINARY_API_SECRET`, `UPLOADTHING_TOKEN`, `UPLOADTHING_PRIVATE_FILES`, `SENTRY_DSN`, `STORAGE_LIMIT_MB_TIER_A/B/C` (per-organization file storage limit in MB; empty = no cap; usage at `/dashboard/storage`), `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_MS` (malware scanning; empty host = off). Read from `.env` when the container starts (`env_file`). They are never build arguments and never stored in the image (`tests/unit/docker.test.ts`).
 
 Plus, for the build only: `BUILD_DATABASE_URL`, passed to the build as a BuildKit secret (not stored in any layer). The home page counts facilities at build time, so the **build machine** must reach a migrated database. Use the production database URL if the build runs where it can reach it, or a read-only user on it. The `db` hostname inside compose does not exist during the build.
 

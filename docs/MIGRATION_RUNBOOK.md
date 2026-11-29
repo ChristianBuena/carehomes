@@ -283,13 +283,14 @@ The code no longer hands out storage URLs and fetches files with signed URLs. Th
 
 ---
 
-# Part 3: login codes hashed at rest (branch `implementation-fixes`, 2026-11-30)
+# Part 3: login codes hashed, file scan status (branch `implementation-fixes`, 2026-11-30)
 
-One migration, applied to `carehomes_test` only. Not run against dev or production.
+Two migrations, applied to `carehomes_test` only. Not run against dev or production.
 
 | Order | Migration | What it does | Destructive? |
 |---|---|---|---|
 | 9 | `20261130100000_hash_mfa_otp_codes` | `DELETE FROM "MfaOtp"`; drops column `code`; adds `codeHash TEXT NOT NULL` | **Yes, by design.** Every row in `MfaOtp` (pending login codes) is deleted. Codes expire after 5 minutes, so the only effect is that anyone signing in at that moment must request a new code. No other table is touched |
+| 10 | `20261130120000_add_member_file_scan_status` | `CREATE TYPE "FileScanStatus"`; `ALTER TABLE "MemberFile" ADD COLUMN "scanStatus" ... DEFAULT 'NOT_SCANNED'`, `"scannedAt"`, `"scanSignature"` | No. One type, three columns with a default or nullable. Existing files become `NOT_SCANNED`. Safe to apply before the code |
 
 ## P3.1 Order
 

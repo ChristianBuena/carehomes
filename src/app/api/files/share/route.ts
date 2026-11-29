@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { scanningEnabled } from "@/services/malware-scan.service";
 import { getSessionUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -61,13 +62,21 @@ export async function POST(req: NextRequest) {
       // Verify ownership of every selected file
       const ownedFiles = await prisma.memberFile.findMany({
         where: { id: { in: fileIds }, userId: user.userId, deletedAt: null },
-        select: { id: true },
+        select: { id: true, scanStatus: true },
       });
 
       if (ownedFiles.length !== fileIds.length) {
         return NextResponse.json(
           { error: "One or more files not found or not owned by you" },
           { status: 403 }
+        );
+      }
+
+      // While malware scanning is on, only files that passed may be shared.
+      if (scanningEnabled() && ownedFiles.some((f) => f.scanStatus !== "CLEAN")) {
+        return NextResponse.json(
+          { error: "One or more files are still being checked for malware. Try again in a few minutes." },
+          { status: 409 }
         );
       }
     }

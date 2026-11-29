@@ -4,7 +4,8 @@ import { getSessionUser } from "@/lib/auth";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/services/audit.service";
-import { uploadThingPrivateFiles } from "@/services/file-storage.service";
+import { memberFileFetchUrl, readStoredBytes, uploadThingPrivateFiles } from "@/services/file-storage.service";
+import { scanAndRecordMemberFile, scanningEnabled } from "@/services/malware-scan.service";
 import { assertWithinStorageLimit, StorageLimitExceededError } from "@/services/storage.service";
 
 const f = createUploadthing();
@@ -70,6 +71,7 @@ export const ourFileRouter = {
                     fileType,
                     mimeType: file.type,
                     userId: metadata.userId,
+                    scanStatus: scanningEnabled() ? "PENDING" : "NOT_SCANNED",
                 },
             });
 
@@ -80,6 +82,20 @@ export const ourFileRouter = {
                 targetId: created.id,
                 metadata: { fileType, size: file.size },
             });
+
+            // Malware scan right after upload. Files go straight from the
+            // browser to UploadThing, so this is the first moment the server
+            // can see them. A file that is not CLEAN cannot be downloaded or
+            // shared; if this scan fails it is retried on first download.
+            if (scanningEnabled()) {
+                try {
+                    const bytes = await readStoredBytes(await memberFileFetchUrl(created));
+                    await scanAndRecordMemberFile({ ...created, scanStatus: "PENDING" }, bytes);
+                } catch (err) {
+                    console.error("[scan] Post-upload scan failed:", err instanceof Error ? err.name : "error");
+                    await prisma.memberFile.update({ where: { id: created.id }, data: { scanStatus: "ERROR" } });
+                }
+            }
         }),
 } satisfies FileRouter;
 

@@ -35,6 +35,11 @@ function getUtapi(): UTApi {
   return utapi;
 }
 
+/** Removes a member file from UploadThing (used for infected files). */
+export async function deleteMemberFileFromStorage(fileKey: string): Promise<void> {
+  await getUtapi().deleteFiles(fileKey);
+}
+
 /** True when new member uploads should be private at UploadThing. */
 export function uploadThingPrivateFiles(): boolean {
   return process.env.UPLOADTHING_PRIVATE_FILES === "true";

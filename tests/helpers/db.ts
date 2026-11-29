@@ -156,6 +156,7 @@ export async function createMemberFile(opts: {
   mimeType?: string;
   fileSize?: number;
   deletedAt?: Date | null;
+  scanStatus?: "NOT_SCANNED" | "PENDING" | "CLEAN" | "INFECTED" | "ERROR";
 }) {
   const key = unique("filekey");
   return testDb.memberFile.create({
@@ -168,6 +169,7 @@ export async function createMemberFile(opts: {
       mimeType: opts.mimeType ?? "application/pdf",
       userId: opts.userId,
       deletedAt: opts.deletedAt ?? null,
+      scanStatus: opts.scanStatus ?? "NOT_SCANNED",
     },
   });
 }

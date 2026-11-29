@@ -50,9 +50,22 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/carehomes
 
+  # Optional malware scanning (docs/FILE_SCANNING.md). Off by default: start it
+  # with `docker compose --profile scanning up -d` and set CLAMAV_HOST=clamav
+  # in .env. Free and open source; needs about 1.5 GB of RAM for signatures.
+  clamav:
+    image: clamav/clamav:1.4
+    container_name: carehomes-clamav
+    profiles: ["scanning"]
+    restart: always
+    # No published port: only the app reaches clamd, on the compose network.
+    volumes:
+      - clamav_db:/var/lib/clamav
+
 secrets:
   database_url:
     environment: BUILD_DATABASE_URL
 
 volumes:
   db_data:
+  clamav_db:

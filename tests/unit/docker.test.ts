@@ -70,4 +70,11 @@ describe("Dockerfile", () => {
     const ciNode = /node-version: (\d+)/.exec(ci)?.[1];
     expect([...dockerfile.matchAll(/^FROM node:(\d+)-/gm)].map((m) => m[1])).toEqual([ciNode, ciNode]);
   });
+
+  it("ClamAV is opt-in (profile) and not reachable from outside the compose network", () => {
+    const block = compose.slice(compose.indexOf("\n  clamav:"), compose.indexOf("\nsecrets:"));
+    expect(block).toMatch(/profiles: \["scanning"\]/);
+    expect(block).not.toMatch(/^\s+ports:/m);
+    expect(block).toMatch(/image: clamav\/clamav:\d+\.\d+/);
+  });
 });

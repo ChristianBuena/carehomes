@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { blockedDownloadBody, gateMemberFileDownload } from "@/services/malware-scan.service";
 import { prisma } from "@/lib/prisma";
 import {
   fileResponse,
@@ -47,7 +48,7 @@ export async function GET(
       deletedAt: null,
       ...(link.shareAll ? {} : { id: { in: link.selectedFiles.map((f) => f.fileId) } }),
     },
-    select: { id: true, filename: true, fileKey: true, fileUrl: true, mimeType: true },
+    select: { id: true, userId: true, filename: true, fileKey: true, fileUrl: true, mimeType: true, scanStatus: true },
   });
   const file = candidates.find((f) => shareFileRefMatches(ref, link.id, f.id));
   if (!file) return NextResponse.json({ error: "File not found" }, { status: 404 });
@@ -58,6 +59,13 @@ export async function GET(
   } catch (err) {
     if (err instanceof StoredFileUnavailableError) return storageErrorResponse();
     throw err;
+  }
+
+  // Malware scan gate (src/services/malware-scan.service.ts).
+  const gate = await gateMemberFileDownload(file, bytes);
+  if (gate !== "ok") {
+    const blocked = blockedDownloadBody(gate);
+    return NextResponse.json(blocked.body, { status: blocked.status });
   }
 
   const ctx = auditContextFromRequest(req);

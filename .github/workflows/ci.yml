@@ -1,0 +1,95 @@
+# Runs on every pull request (and on pushes to main).
+# Uses a throwaway Postgres service named carehomes_test and placeholder
+# values only: no real secret, no live Stripe, email, UploadThing or
+# Cloudinary call. tests/setup.ts refuses any database not named carehomes_test.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: PASSWORD # secret-scan:allow (throwaway CI service, literal placeholder)
+          POSTGRES_DB: carehomes_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:PASSWORD@localhost:5432/carehomes_test
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Write placeholder .env.test (no real secrets)
+        run: |
+          cat > .env.test <<'EOF'
+          DATABASE_URL="postgresql://postgres:PASSWORD@localhost:5432/carehomes_test"
+          JWT_SECRET="replace-ci-placeholder-jwt-secret-32-characters"
+          EMAIL_USER="ci-placeholder"
+          EMAIL_PASS="replace-ci-placeholder"
+          STRIPE_SECRET_KEY="replace-ci-placeholder"
+          STRIPE_WEBHOOK_SECRET="replace-ci-placeholder"
+          NEXT_PUBLIC_APP_URL="http://localhost:3000"
+          STRIPE_PRICE_A="price_ci_a"
+          STRIPE_PRICE_B="price_ci_b"
+          STRIPE_PRICE_C="price_ci_c"
+          NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME="ci-placeholder"
+          NEXT_PUBLIC_CLOUDINARY_API_KEY="replace-ci-placeholder"
+          CLOUDINARY_API_SECRET="replace-ci-placeholder"
+          NEXT_PUBLIC_GA_MEASUREMENT_ID=""
+          NEXT_PUBLIC_NOTION_KB_URL="https://example.com/kb"
+          EOF
+
+      - name: Install
+        run: npm ci
+
+      - name: Prisma validate
+        run: npx dotenv -e .env.test -- npx prisma validate
+
+      - name: Apply migrations to the CI test database
+        run: npm run test:db:migrate
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npx dotenv -e .env.test -- npm run build
+
+      - name: Vitest
+        run: npm test
+
+      - name: Secret scan (tracked files)
+        run: npm run scan:secrets

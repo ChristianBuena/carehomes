@@ -1,0 +1,115 @@
+# Deploy and Rollback
+
+How to build, release and roll back the CareHomesSupportDocs.org web application with Docker. Written 2026-11-30 on branch `implementation-fixes`. **No production deployment has been run from this document yet**; the first one should fill the release record at the end.
+
+Related: `docs/MIGRATION_RUNBOOK.md` (database migrations), `docs/BACKUP_RESTORE_RUNBOOK.md` (backups), `docs/SECRET_ROTATION.md` (secrets), `.env.example` (every variable).
+
+## 1. What runs where
+
+| Piece | Where | Notes |
+|---|---|---|
+| App | `app` service in `docker-compose.yml`, image built from `Dockerfile` (Node 22, non-root user, health check on `/api/health`) | Listens on port 3000. Put a TLS-terminating reverse proxy in front (HSTS is sent in production) |
+| Database | `db` service (`postgres:15`, volume `db_data`), or a managed PostgreSQL | Back it up: `docs/BACKUP_RESTORE_RUNBOOK.md` |
+| Files | UploadThing (member files), Cloudinary (rebuttal documents) | Settings to check: `docs/MIGRATION_RUNBOOK.md` P2.7 |
+| Payments | Stripe Checkout, Billing Portal, webhook `POST /api/stripe/webhook` | Webhook endpoint and signing secret set in the Stripe dashboard |
+| Email | Gmail SMTP (`EMAIL_USER`, `EMAIL_PASS`) | Sends login codes and notifications |
+| Error tracking | Optional Sentry (`SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`) | Off when empty |
+
+## 2. Environment variables
+
+The full list, with placeholders, is `.env.example`; `tests/unit/env-example.test.ts` fails if the code reads a variable that is not listed. Create `.env` on the server from it. Never commit `.env`.
+
+Two kinds, and the difference matters:
+
+- **Build-time (public, inlined into the browser bundle):** every `NEXT_PUBLIC_*` variable. They are passed as build arguments (`docker-compose.yml`, `build.args`). Changing one requires a **rebuild**, not just a restart.
+- **Runtime (server only):** `DATABASE_URL`, `JWT_SECRET`, `EMAIL_USER`, `EMAIL_PASS`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_A/B/C`, `CLOUDINARY_API_SECRET`, `UPLOADTHING_TOKEN`, `UPLOADTHING_PRIVATE_FILES`, `SENTRY_DSN`. Read from `.env` when the container starts (`env_file`). They are never build arguments and never stored in the image (`tests/unit/docker.test.ts`).
+
+Plus, for the build only: `BUILD_DATABASE_URL`, passed to the build as a BuildKit secret (not stored in any layer). The home page counts facilities at build time, so the **build machine** must reach a migrated database. Use the production database URL if the build runs where it can reach it, or a read-only user on it. The `db` hostname inside compose does not exist during the build.
+
+## 3. First deployment
+
+1. Server: Docker with Compose v2.23 or newer (BuildKit secrets from environment). Clone the repository at the release commit.
+2. Create `.env` from `.env.example` and fill every value. Set `POSTGRES_PASSWORD` if you use the bundled `db` service.
+3. Start the database only: `docker compose up -d db`.
+4. Apply migrations (`docs/MIGRATION_RUNBOOK.md`, read it first; Part 3 contains a destructive step for pending login codes):
+   ```bash
+   docker compose run --rm --no-deps app npx prisma migrate deploy
+   ```
+   This uses the compose `DATABASE_URL` (the bundled `db` service). For a managed database, the `DATABASE_URL` in `.env` must point at it and the `environment:` override in `docker-compose.yml` must be removed. On the very first deployment there is no image yet, and the build (step 5) needs an already migrated database. So the first time, apply migrations from a checkout with Node 22 instead: `npm ci && DATABASE_URL="<url>" npx prisma migrate deploy`.
+5. Build:
+   ```bash
+   export BUILD_DATABASE_URL="<url the build machine can reach>"
+   docker compose build app
+   ```
+6. Start: `docker compose up -d app`.
+7. Verify (section 5).
+8. Stripe: set the webhook endpoint to `https://<domain>/api/stripe/webhook` and copy its signing secret to `STRIPE_WEBHOOK_SECRET`; restart `app` if it changed.
+9. Create the first admin account as described in `docs/SECRET_ROTATION.md` ("Creating the first admin safely"). Do not run the demo seed against production.
+
+## 4. Routine release
+
+1. Read the change list and any migration notes for the release.
+2. **Back up the database** (`scripts/backup.sh`, or a host snapshot). Record the file name.
+3. Tag the release: `git tag release-YYYYMMDD-N` on the commit being deployed; tag the image the same way:
+   ```bash
+   docker tag carehomes-app:latest carehomes-app:release-YYYYMMDD-N
+   ```
+   Keep the previous release's image tag; it is the rollback target.
+4. `git pull` (or check out the tag), then `docker compose build app`.
+5. If the release has migrations: apply them (step 4 of section 3). Most migrations are additive and safe to apply before the new code; the runbook says when one is not.
+6. `docker compose up -d app` (replaces the container; a few seconds of downtime).
+7. Verify (section 5). If verification fails, roll back (section 6).
+
+## 5. Verification after every deploy
+
+| Check | How | Expected |
+|---|---|---|
+| Health | `curl -fsS https://<domain>/api/health` | `{"status":"ok","database":"ok",...}` |
+| Container health | `docker inspect --format '{{.State.Health.Status}}' carehomes-app` | `healthy` |
+| Migrations | `docker compose run --rm --no-deps app npx prisma migrate status` | "Database schema is up to date" |
+| Security headers | `curl -sI https://<domain>/` | `Strict-Transport-Security`, `Content-Security-Policy`, `X-Frame-Options: DENY` |
+| Login | Sign in with a test account; the code email arrives | Dashboard loads |
+| Public pages | Open `/facilities` and one facility | Loads, approved rebuttal text only |
+| Payments | Stripe dashboard, webhook endpoint | Recent deliveries succeed (2xx) |
+| Logs | `docker compose logs --since 10m app` | No repeating errors |
+
+## 6. Rollback
+
+Decide first whether the problem is the **code** or the **data**.
+
+### 6.1 Code only (no migration in the release, or the migration is additive)
+
+```bash
+docker compose stop app
+docker tag carehomes-app:release-<previous> carehomes-app:latest
+docker compose up -d --no-build app
+```
+
+Then verify (section 5). The previous version ignores additive tables and columns, so the database does not need to change.
+
+### 6.2 The release included a migration that must be undone
+
+1. Stop the app: `docker compose stop app`.
+2. Follow the rollback section for that migration in `docs/MIGRATION_RUNBOOK.md` (Part 1 section 7, P2.6, P3.4). Each gives the SQL and the `prisma migrate resolve --rolled-back` commands.
+3. Start the previous image (6.1).
+
+### 6.3 Data is damaged
+
+Restore the backup from step 2 of section 4 into a **new** database (`docs/BACKUP_RESTORE_RUNBOOK.md`, section 4), point `DATABASE_URL` at it and restart. Every write after the backup is lost; record it.
+
+### 6.4 After any rollback
+
+Write down what happened, when, and what was lost, in the release record below, and open an issue for the fix.
+
+## 7. Release record
+
+| Date (UTC) | Release tag | Commit | Who | Backup taken (file) | Migrations applied | Verification passed | Rolled back? | Notes |
+|---|---|---|---|---|---|---|---|---|
+| | | | | | | | | |
+
+## 8. Not covered here (needs a person)
+
+- Choosing and configuring the host, domain, TLS certificate and reverse proxy.
+- Uptime monitoring that calls `/api/health` and alerts someone.
+- Rotating any secret that was ever committed (`docs/SECRET_ROTATION.md`) before the first production deploy.
+- Provider settings: UploadThing private files, Cloudinary strict transformations (`docs/MIGRATION_RUNBOOK.md` P2.7).

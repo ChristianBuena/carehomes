@@ -63,9 +63,10 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users      User[]
-  membership Membership?
-  facilities Facility[]
+  users         User[]
+  membership    Membership?
+  facilities    Facility[]
+  storageAlerts StorageAlert[]
 
   @@index([id])
 }
@@ -760,4 +761,21 @@ model AccessReview {
 
   @@index([userId, reviewedAt])
   @@index([reviewedAt])
+}
+
+// One row per storage alert sent: an organization reaching 80% or 100% of its
+// member-file limit (src/services/storage-alert.service.ts). The unique key
+// makes each threshold fire once per limit; a different limit (plan change or
+// new STORAGE_LIMIT_MB_* value) re-arms both thresholds.
+model StorageAlert {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  thresholdPct   Int
+  limitBytes     BigInt
+  usedBytes      BigInt
+  recipientCount Int
+  sentAt         DateTime     @default(now())
+
+  @@unique([organizationId, thresholdPct, limitBytes])
 }

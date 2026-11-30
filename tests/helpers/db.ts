@@ -33,7 +33,8 @@ export async function resetDb() {
       "MembershipAgreement",
       "ProcessedStripeEvent",
       "LoginAttempt",
-      "AccessReview"
+      "AccessReview",
+      "StorageAlert"
     RESTART IDENTITY CASCADE;
   `);
   await resetAuditLog();

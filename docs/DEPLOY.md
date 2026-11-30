@@ -114,3 +114,15 @@ Write down what happened, when, and what was lost, in the release record below, 
 - Uptime monitoring that calls `/api/health` and alerts someone.
 - Rotating any secret that was ever committed (`docs/SECRET_ROTATION.md`) before the first production deploy.
 - Provider settings: UploadThing private files, Cloudinary strict transformations (`docs/MIGRATION_RUNBOOK.md` P2.7).
+
+## 9. Storage alerts
+
+### 9.1 Storage alerts (automatic)
+
+When an organization's member files reach **80%** and then **100%** of its limit (`STORAGE_LIMIT_MB_TIER_A/B/C`), every user with role `ADMIN` **in that organization** gets one email per threshold (`src/services/storage-alert.service.ts`, checked after each upload). Nothing to schedule.
+
+- Empty limit = no cap = no alert.
+- Each threshold fires once per limit value (table `StorageAlert`); changing the limit re-arms both. Deleting files does not re-arm.
+- Jumping straight past both thresholds sends only the 100% email.
+- If every email fails, the alert is not marked as sent and the next upload retries. Every sent alert is in the audit log (`STORAGE_ALERT_SENT`).
+- **Check before go-live:** member organizations usually have only `MEMBER` users. An organization with no `ADMIN` user gets no email (the alert is still recorded and logged with 0 recipients). Decide whether that is acceptable.

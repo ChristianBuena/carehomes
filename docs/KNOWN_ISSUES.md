@@ -24,7 +24,7 @@ New findings, not fixed (outside the requested scope):
 
 | Severity | Issue | Where |
 |---|---|---|
-| Medium | A user with no organization cannot sign in: `POST /api/auth/verify` returns 500 "User has no organization". Admins and moderators created without an organization (as the tests do) are locked out; `prisma/seed.ts` gives the seeded admin one, so a normal setup works | `src/app/api/auth/verify/route.ts:75` |
+| ~~Medium~~ FIXED (`small-fixes`) | ~~A user with no organization cannot sign in: `POST /api/auth/verify` returned 500.~~ Now a 403 with a plain message and an `AUTH_LOGIN_NO_ORGANIZATION` audit row; they still cannot sign in until linked to an organization. Read-only production check: `docs/MIGRATION_RUNBOOK.md` Part 5 | `tests/integration/auth.test.ts` "FIXED (small-fixes)", `tests/e2e/login-code.spec.ts` |
 | Medium | Moderators are not emailed about rebuttals submitted through the dashboard form: the server action `submitRebuttal` sends no email; only `POST /api/rebuttal` does | `src/app/actions/rebuttals.ts` |
 | Decision | Storage alerts go to ADMIN users **of the organization**. Member organizations usually have only MEMBER users, so in practice many alerts reach nobody (recorded and audited with 0 recipients). Confirm the recipients | `src/services/storage-alert.service.ts` |
 | Low | Test-only settings `MAIL_OUTBOX_DIR` and `STRIPE_API_BASE_URL` exist in the code. They are refused unless `DATABASE_URL` names a `*_test` database; keep them empty everywhere else | `src/lib/test-only.ts`, `tests/unit/test-only.test.ts` |

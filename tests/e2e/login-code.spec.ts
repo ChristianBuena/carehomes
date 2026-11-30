@@ -125,3 +125,18 @@ test("five wrong passwords lock the sign-in, even for the right password, and no
   expect(await emailsTo(user.email)).toHaveLength(0);
   expect(await hasSession(page)).toBe(false);
 });
+
+test("an account with no organization sees a clear message after the code, and is not signed in", async ({ page }) => {
+  test.setTimeout(90000);
+  const user = await createUserWithPassword({ organizationId: null, role: "MEMBER", email: "no-org@example.com", password: PASSWORD });
+
+  await submitPassword(page, user.email, PASSWORD);
+  await page.getByText("Enter the 6-digit code sent to your email").waitFor();
+  const code = await waitForLoginCode(user.email);
+  await page.getByPlaceholder("123456").fill(code);
+
+  await expect(page.getByText(/Your account is not linked to an organization yet/)).toBeVisible();
+  await expect(page.getByText(/server error|Internal/i)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/login/);
+  expect(await hasSession(page)).toBe(false);
+});

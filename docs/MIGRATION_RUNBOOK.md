@@ -357,3 +357,52 @@ then `npx prisma migrate resolve --rolled-back 20261201100000_add_storage_alert`
 |---|---|---|---|---|---|
 | dev (`carehomes`) | | | | | |
 | production | | | | | |
+
+# Part 5: users without an organization (branch `small-fixes`, 2026-11-30)
+
+No migration. A user with no organization cannot sign in: since `small-fixes`, `POST /api/auth/verify` answers 403 "Your account is not linked to an organization yet…" and writes an `AUTH_LOGIN_NO_ORGANIZATION` audit row (before, it answered 500).
+
+## P5.1 Were existing users backfilled?
+
+Yes, once. Migration `20260719000000_add_organization_model` (step 3) created one organization for **every user that existed then** and set `User.organizationId`, with its membership and facilities. No later migration changes `User.organizationId`, and it is still nullable (`String?`, foreign key `ON DELETE SET NULL`).
+
+Since then the code never creates a user without one: sign-up creates the organization first (`src/app/api/auth/signup/route.ts`), `prisma/seed.ts` gives every seeded user one, and seat linking (`src/app/actions/linkSeatToOrg.ts`) only sets it. A user can still end up without one in two ways:
+
+1. Their organization row was deleted (the foreign key sets `organizationId` to NULL).
+2. A user row was inserted or edited directly in the database (SQL console, an admin script, an old seed).
+
+## P5.2 Read-only check (run on production)
+
+Lists the affected accounts. It reads only, runs inside a read-only transaction, and prints ids, roles and dates, not names or emails. Look up an email in the admin user list when you contact someone.
+
+```sql
+BEGIN TRANSACTION READ ONLY;
+
+-- How many, by role
+SELECT u.role, count(*) AS users_without_organization
+FROM "User" u
+WHERE u."organizationId" IS NULL
+GROUP BY u.role
+ORDER BY u.role;
+
+-- Which ones, with their last successful and last refused sign-in
+SELECT
+  u.id,
+  u.role,
+  u."createdAt",
+  (SELECT max(a."createdAt") FROM "AuditLog" a
+    WHERE a."actorId" = u.id AND a.action = 'AUTH_LOGIN_SUCCESS')         AS last_sign_in,
+  (SELECT max(a."createdAt") FROM "AuditLog" a
+    WHERE a."actorId" = u.id AND a.action = 'AUTH_LOGIN_NO_ORGANIZATION') AS last_refused_no_org
+FROM "User" u
+WHERE u."organizationId" IS NULL
+ORDER BY u.role, u."createdAt";
+
+ROLLBACK;
+```
+
+Run it with `psql "$DATABASE_URL" -f users-without-organization.sql` (save the block to that file), or paste it into the database console. An empty second result means nobody is affected.
+
+## P5.3 What to do with each row (a person decides)
+
+Nothing here changes data automatically. For each account: link it to its organization (the admin seat-linking screen, or `UPDATE "User" SET "organizationId" = '<org id>' WHERE id = '<user id>';` after a backup), create an organization for it, or leave it unable to sign in on purpose. Staff accounts (`ADMIN`, `MODERATOR`) need an organization too, as `prisma/seed.ts` does.

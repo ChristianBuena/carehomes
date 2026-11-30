@@ -8,6 +8,7 @@ import { resetDb, testDb, disconnectDb } from "../helpers/db";
 import { buildRequest } from "../helpers/http";
 import { sendEmail } from "@/lib/mailer";
 import { lastOtpEmailedTo } from "../helpers/otp";
+import { NO_ORGANIZATION_MESSAGE } from "@/lib/auth-messages";
 
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { POST as login } from "@/app/api/auth/login/route";
@@ -423,5 +424,71 @@ describe("REGRESSION: login codes are hashed at rest (implementation-fixes step 
     expect(sql).toContain("DESTRUCTIVE");
     expect(sql).toMatch(/DELETE FROM "MfaOtp";/);
     expect(sql.indexOf('DELETE FROM "MfaOtp"')).toBeLessThan(sql.indexOf('ADD COLUMN "codeHash"'));
+  });
+});
+
+describe("FIXED (small-fixes): a user with no organization gets a clear 403, not a 500", () => {
+  async function loginAndVerify(email: string) {
+    const loginRes = await login(
+      buildRequest("http://localhost/api/auth/login", {
+        method: "POST",
+        body: { email, password: "password123" },
+      })
+    );
+    expect(loginRes.status).toBe(200);
+    const pending = loginRes.cookies.get("mfa-pending")!.value;
+    return verify(
+      buildRequest("http://localhost/api/auth/verify", {
+        method: "POST",
+        body: { otp: lastOtpEmailedTo(email) },
+        cookies: { "mfa-pending": pending },
+      })
+    );
+  }
+
+  it("organization deleted (User.organizationId is SET NULL): 403 with the friendly message, no session, audited", async () => {
+    const email = "orphan@example.com";
+    await signup(
+      buildRequest("http://localhost/api/auth/signup", {
+        method: "POST",
+        body: { name: "Orphan", email, password: "password123", confirmPassword: "password123" },
+      })
+    );
+    const user = await testDb.user.findUniqueOrThrow({ where: { email } });
+    // The only way the app's data reaches this state: the organization row is removed.
+    await testDb.organization.delete({ where: { id: user.organizationId! } });
+    expect((await testDb.user.findUniqueOrThrow({ where: { email } })).organizationId).toBeNull();
+
+    const res = await loginAndVerify(email);
+
+    expect(res.status).toBe(403);
+    const body = await readJson(res);
+    expect(body).toEqual({ error: NO_ORGANIZATION_MESSAGE, code: "NO_ORGANIZATION" });
+    expect(body.error).not.toMatch(/server|500|internal/i);
+    expect(res.cookies.get("auth-token")?.value ?? "").toBe("");
+
+    const audit = await testDb.auditLog.findMany({ where: { action: "AUTH_LOGIN_NO_ORGANIZATION" } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ actorId: user.id, actorRole: "MEMBER", targetType: "User", targetId: user.id });
+    expect(await testDb.auditLog.count({ where: { action: "AUTH_LOGIN_SUCCESS", actorId: user.id } })).toBe(0);
+  });
+
+  it("the same account signs in normally once it is linked to an organization again", async () => {
+    const email = "relinked@example.com";
+    await signup(
+      buildRequest("http://localhost/api/auth/signup", {
+        method: "POST",
+        body: { name: "Relinked", email, password: "password123", confirmPassword: "password123" },
+      })
+    );
+    const user = await testDb.user.findUniqueOrThrow({ where: { email } });
+    await testDb.organization.delete({ where: { id: user.organizationId! } });
+    expect((await loginAndVerify(email)).status).toBe(403);
+
+    const org = await testDb.organization.create({ data: { name: "New Org" } });
+    await testDb.user.update({ where: { id: user.id }, data: { organizationId: org.id } });
+    await testDb.mfaOtp.deleteMany({ where: { email } }); // skip the 60 s resend cooldown
+    await testDb.loginAttempt.deleteMany({});
+    expect((await loginAndVerify(email)).status).toBe(200);
   });
 });

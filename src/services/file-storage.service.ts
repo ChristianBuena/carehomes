@@ -68,9 +68,19 @@ const CLOUDINARY_URL =
  * Documents uploaded as `authenticated` (all new uploads) need a signed URL;
  * older `upload` (public) documents are fetched directly.
  */
-export function rebuttalDocumentFetchUrl(documentUrl: string): string {
-  const m = CLOUDINARY_URL.exec(documentUrl);
-  if (!m || m[3] === "upload") return documentUrl;
+export type CloudinaryAsset = {
+  cloudName: string;
+  resourceType: string;
+  type: string;
+  version: string | undefined;
+  publicId: string;
+  format: string | undefined;
+};
+
+/** Splits a Cloudinary delivery URL into its parts; null for anything else. */
+export function parseCloudinaryUrl(url: string): CloudinaryAsset | null {
+  const m = CLOUDINARY_URL.exec(url);
+  if (!m) return null;
   const [, cloudName, resourceType, type, version, rest] = m;
   // Image/video public ids carry no extension (it is the format); raw ids do.
   let publicId = rest;
@@ -82,18 +92,70 @@ export function rebuttalDocumentFetchUrl(documentUrl: string): string {
       format = rest.slice(dot + 1);
     }
   }
-  return cloudinary.url(publicId, {
-    cloud_name: cloudName,
+  return { cloudName, resourceType, type, version, publicId, format };
+}
+
+/**
+ * Server-side fetch URL for a rebuttal document stored in Cloudinary.
+ * Documents uploaded as `authenticated` (all new uploads) need a signed URL;
+ * older `upload` (public) documents are fetched directly.
+ */
+export function rebuttalDocumentFetchUrl(documentUrl: string): string {
+  const asset = parseCloudinaryUrl(documentUrl);
+  if (!asset || asset.type === "upload") return documentUrl;
+  return cloudinary.url(asset.publicId, {
+    cloud_name: asset.cloudName,
     api_key: process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY,
     api_secret: process.env.CLOUDINARY_API_SECRET,
-    resource_type: resourceType,
-    type,
-    version,
-    format,
+    resource_type: asset.resourceType,
+    type: asset.type,
+    version: asset.version,
+    format: asset.format,
     sign_url: true,
     secure: true,
     urlAnalytics: false,
   });
+}
+
+/**
+ * Deletes a rebuttal document from Cloudinary (retention cleanup). Throws
+ * when the URL is not a Cloudinary URL or Cloudinary does not confirm.
+ */
+export async function deleteRebuttalDocumentFromStorage(documentUrl: string): Promise<void> {
+  const asset = parseCloudinaryUrl(documentUrl);
+  if (!asset) throw new Error("Not a Cloudinary URL");
+  // Same account settings as the upload in src/app/actions/rebuttals.ts.
+  cloudinary.config({
+    cloud_name: asset.cloudName,
+    api_key: process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET,
+  });
+  const result: { result?: string } = await cloudinary.uploader.destroy(asset.publicId, {
+    resource_type: asset.resourceType as "image" | "raw" | "video",
+    type: asset.type as "upload" | "authenticated" | "private",
+    invalidate: true,
+  });
+  // "not found" means it is already gone, which is the goal.
+  if (result.result !== "ok" && result.result !== "not found") {
+    throw new Error(`Cloudinary did not delete the document (${result.result ?? "no result"})`);
+  }
+}
+
+/** Every member file currently in UploadThing (paged). */
+export async function listStoredMemberFiles(): Promise<{ key: string; uploadedAt: number; size: number; status: string }[]> {
+  const out: { key: string; uploadedAt: number; size: number; status: string }[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const page = await getUtapi().listFiles({ limit: 500, offset });
+    out.push(...page.files.map((f) => ({ key: f.key, uploadedAt: f.uploadedAt, size: f.size, status: f.status })));
+    if (!page.hasMore || page.files.length === 0) return out;
+  }
+}
+
+/** Deletes member files from UploadThing by key (retention cleanup). */
+export async function deleteStoredMemberFiles(keys: string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const res = await getUtapi().deleteFiles(keys);
+  if (!res.success) throw new Error("UploadThing did not confirm the deletion");
 }
 
 /** Reads a stored file's bytes. Data URLs (stored watermarked copies) are decoded locally. */

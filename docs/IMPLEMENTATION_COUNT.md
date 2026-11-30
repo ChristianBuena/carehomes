@@ -1,6 +1,6 @@
 # Implementation Count: 15 items
 
-**Current state: 2026-11-30, branch `implementation-fixes` (14 local commits on top of `main` at `c35502b`, not pushed).** The first audit (2026-11-29, `main` at `c35502b`) is summarised in the "Before" column so the change is visible.
+**Current state: 2026-11-30, branch `code-finish` (7 local commits on top of `main` at `176c221`, the merge of `implementation-fixes` as PR #40; not pushed).** "Before" is the state after `implementation-fixes`; the first audit (2026-11-29) is in git history.
 
 All commands ran against `carehomes_test` only (`.env.test`; `tests/setup.ts:8` refuses any other database). No live Stripe, email, UploadThing or Cloudinary call was made; those services are mocked in tests. No secret value was printed. Nothing was run against dev or production.
 
@@ -10,18 +10,18 @@ Rule used: a document saying something is done does not count. Code, scripts, co
 
 | # | Item | Before | Now | One-line evidence |
 |---|---|---|---|---|
-| 1 | Security and access-control verification | PARTIAL | PARTIAL | Public PDF leak fixed, login codes hashed, Next.js patched, all security tests pass; secret rotation unproven, 7 high npm advisories need major upgrades, 8 known defects still marked expected-fail |
+| 1 | Security and access-control verification | PARTIAL | PARTIAL | nodemailer upgraded to 10.6.1 (4 high advisories closed), every email path tested; secret rotation unproven, 6 high `effect` advisories have no fix, 8 known defects still marked expected-fail |
 | 2 | User roles, permissions, and authorization checks | IMPLEMENTED | IMPLEMENTED | Every API route, server action and the proxy check role and session; role and session tests pass |
 | 3 | Automated database backups | NEEDS HUMAN EVIDENCE | NEEDS HUMAN EVIDENCE | `scripts/backup.sh` now exists and works, but nothing schedules it and host backup settings are not visible from the repo |
 | 4 | Independent backup and recovery setup | NEEDS HUMAN EVIDENCE | NEEDS HUMAN EVIDENCE | Backup script supports a separate directory and GPG encryption; where backups actually live is not in the repo |
 | 5 | Successful backup restoration testing | NOT FOUND | PARTIAL | Restore drill script tested: backup of `carehomes_test` restored into a throwaway server, 23 of 23 tables matched; no drill of a real production backup |
-| 6 | File storage configuration and capacity verification | PARTIAL | PARTIAL | Per-organization limits and an admin usage page added; provider private-file settings and old public files still need a person |
+| 6 | File storage configuration and capacity verification | PARTIAL | PARTIAL | 80% / 100% alerts to org ADMINs and a dry-run retention job added; limit numbers, retention periods, provider private-file settings and old public files still need a person |
 | 7 | File upload/download security and scanning | PARTIAL | PARTIAL | ClamAV scanning built and tested against a protocol-level fake; off unless `CLAMAV_HOST` is set; never run against real ClamAV |
 | 8 | Application functionality testing | PARTIAL | IMPLEMENTED | Build, tsc, lint, Vitest and both Playwright configs pass; CI workflow added |
-| 9 | Admin and member workflow testing | PARTIAL | PARTIAL | Approval regression fixed and storage flows tested; no browser test of signup, login with code, or checkout; no staging test by a person |
+| 9 | Admin and member workflow testing | PARTIAL | IMPLEMENTED | Browser tests of sign-up, sign-in with the emailed code (wrong, expired, burned code, lockout), Stripe checkout and billing portal (mocked Stripe), and one full member and one full admin workflow; pass on dev and 3 production-build runs in a row. Person-run UAT is item 14 |
 | 10 | Monitoring and error tracking | NOT FOUND | PARTIAL | `GET /api/health` and optional Sentry built and tested; no uptime monitor or alerting configured |
-| 11 | Payment and external service integrations | PARTIAL | PARTIAL | Unchanged: Stripe, email, UploadThing and Cloudinary tested with mocks only |
-| 12 | Production deployment and release verification | PARTIAL | PARTIAL | Dockerfile and compose fixed, `docs/DEPLOY.md` written, CI added; image build not run here (disk full); no production deploy evidenced |
+| 11 | Payment and external service integrations | PARTIAL | PARTIAL | Checkout and portal now run in a browser against a local Stripe mock with a signed webhook, email through real nodemailer to a test outbox; still no call to a live account |
+| 12 | Production deployment and release verification | PARTIAL | PARTIAL | Image build still not run here: needs ~4-5 GB on a root disk with 2.8 GB free (`docs/DEPLOY.md` 10); no production deploy evidenced |
 | 13 | Rollback and recovery procedures | DOCUMENTED ONLY | PARTIAL | Restore script tested; application and migration rollback steps written but never rehearsed |
 | 14 | Testing evidence, screenshots, and documentation | PARTIAL | PARTIAL | Automated test evidence is current; no UAT results or screenshots |
 | 15 | Training, stabilization, and final handover | DOCUMENTED ONLY | DOCUMENTED ONLY | Unchanged: playbooks and templates only |
@@ -30,29 +30,30 @@ Rule used: a document saying something is done does not count. Code, scripts, co
 
 | Status | Before | Now | Items now |
 |---|---|---|---|
-| IMPLEMENTED | 1 | 2 | 2, 8 |
-| PARTIAL | 8 | 10 | 1, 5, 6, 7, 9, 10, 11, 12, 13, 14 |
-| DOCUMENTED ONLY | 2 | 1 | 15 |
-| NOT FOUND | 2 | 0 | none |
+| IMPLEMENTED | 2 | 3 | 2, 8, 9 |
+| PARTIAL | 10 | 9 | 1, 5, 6, 7, 10, 11, 12, 13, 14 |
+| DOCUMENTED ONLY | 1 | 1 | 15 |
+| NOT FOUND | 0 | 0 | none |
 | NEEDS HUMAN EVIDENCE | 2 | 2 | 3, 4 |
 | **Total** | **15** | **15** | |
 
-Most items that moved did not become IMPLEMENTED, because what is left lives with the host, a provider, or a person (see section 4).
+Moved on `code-finish`: item 9 (PARTIAL to IMPLEMENTED). Items 1, 6, 11 and 12 gained code but stay PARTIAL, because what is left lives with the host, a provider, or a person (see section 4).
 
-## 3. Verification results (2026-11-30, `implementation-fixes` head `4ae174f`)
+## 3. Verification results (2026-11-30, `code-finish` head `0fd631c`)
 
 | Command | Result |
 |---|---|
 | `prisma validate` | Pass |
-| `prisma migrate status` (test DB) | Pass. 25 migrations, "Database schema is up to date" |
+| `prisma migrate status` (test DB) | Pass. 26 migrations, "Database schema is up to date" |
 | `tsc --noEmit` | Pass. 0 errors |
-| `npm run lint` | Pass. 0 errors, 36 warnings (all warnings were there before) |
+| `npm run lint` | Pass. 0 errors, 36 warnings (unchanged) |
 | `npm run build` (with `.env.test`) | Pass. Next.js 16.4.6 |
-| `npm test` (Vitest) | Pass. 39 files; 742 passed, 8 expected-fail, 0 failed, 0 skipped (750) |
-| `npm run test:e2e` (Playwright, dev) | 31 passed, 1 failed on timing: `access-review.spec.ts:13` (first test, cold compile on a slow disk); rerun alone: 2 of 2 passed. 1 expected-fail (`share-page.spec.ts:94`) |
-| `npm run test:e2e:prod` (production build) | Pass. 9 of 9 |
-| `npm audit` / `npm audit --omit=dev` | 8 vulnerabilities (7 high, 1 moderate), down from 19 / 13. None can be fixed without a major version change (list in item 1) |
+| `npm test` (Vitest) | Pass. 44 files; 810 passed, 8 expected-fail, 0 failed, 0 skipped (818) |
+| `npm run test:e2e` (Playwright, dev) | Pass. 43 tests: 42 passed, 1 expected-fail (`share-page.spec.ts:94`). An earlier full run had 1 timing failure on the first test (`access-review.spec.ts:13`, cold compile), as before |
+| `npm run test:e2e:prod` (production build), 3 runs in a row | Pass. 20 of 20, 20 of 20, 20 of 20 (after fixing a test-isolation bug the second run exposed, `0fd631c`) |
+| `npm audit` / `npm audit --omit=dev` | 7 vulnerabilities (6 high, 1 moderate), down from 8 (7 high). All in `effect` / `@effect/platform`; none fixable without a major change or a downgrade |
 | `npm run scan:secrets` | Pass. No findings in tracked files |
+| Docker image build | Not run: not enough space on the root disk (`docs/DEPLOY.md` 10) |
 
 The development machine's project drive is an NTFS disk over FUSE and Next.js reports "Slow filesystem detected"; first-time page compiles in dev take up to 32 seconds, which explains the timing failures seen in single runs. No test was changed to hide that.
 
@@ -69,11 +70,10 @@ Fixed on this branch:
 Still built and verified from the first audit: login lockout, MFA for every role, session revoke, security headers, append-only audit log, access review (tests in `tests/integration/security.test.ts`, `session-revocation.test.ts`, `audit-log.test.ts`, `access-review.test.ts`).
 
 Still open:
-- 7 high npm advisories, all needing a major change:
+- npm audit after the nodemailer upgrade (`code-finish`): 7 findings (6 high, 1 moderate), all in `effect` / `@effect/platform`, none fixable without a major change or a downgrade. `nodemailer` was upgraded 7.0.13 to 10.6.1, which closes GHSA-c7w3-x93f-qmm8, GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3 and GHSA-wqvq-jvpq-h66f; every email path is tested through the real nodemailer with a fake transport (`tests/integration/email-transport.test.ts`), and `sendEmail` now refuses any recipient that is not exactly one plain address. Remaining:
 
 | Package | Advisory | Production impact |
 |---|---|---|
-| `nodemailer` 7.x | SMTP command and header injection (GHSA-c7w3-x93f-qmm8, GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3, GHSA-wqvq-jvpq-h66f) | Real but limited: the app's mailer (`src/lib/mailer.ts`) sets none of the affected options (`envelope`, transport `name`, `List-*` headers, `jsonTransport`). Fix: upgrade to 10.6.1 (major) and retest email |
 | `effect` via `uploadthing` 7.7.4, `@uploadthing/react`, `@uploadthing/shared` | AsyncLocalStorage context contamination under concurrent load (GHSA-38f7-945m-qr2g); ReDoS in Schema.TemplateLiteral (GHSA-7589-6fvf-x4pw) | Used inside UploadThing's upload handler. Whether this app's path triggers either is not verified. No fixed 7.x exists (npm offers only a downgrade to 6.13.3) |
 | `effect` via `prisma` / `@prisma/config` 7.10.1 | Same advisories | Prisma CLI and config loading only, not the request path. No fixed 7.x exists |
 
@@ -104,7 +104,8 @@ As in the first audit: all API route files, the server actions and `src/proxy.ts
 
 - New (`e334da4`): per-organization limit from `STORAGE_LIMIT_MB_TIER_A/B/C` (empty = no cap; a malformed value fails loudly), enforced in the UploadThing authorization step before the file is accepted (`src/lib/uploadthing.ts`, `src/services/storage.service.ts`). Admin page `/dashboard/storage` shows used, files, limit and percentage per organization. Tests: `tests/integration/storage-limits.test.ts` (15), `tests/e2e/storage.spec.ts` (3).
 - Still from before: type, size (16 MB) and count (10) limits; signed downloads; UploadThing delete on file delete.
-- Missing: the limit numbers (a business decision; unset means no cap); alerts (the page shows 80% and 100% but nobody is notified); UploadThing private-file setting and conversion of old public files (`docs/MIGRATION_RUNBOOK.md` P2.7); any file retention or cleanup job.
+- New on `code-finish`: storage alerts at 80% and 100%, emailed to the organization's ADMIN users once per threshold (`src/services/storage-alert.service.ts`, additive migration `20261201100000_add_storage_alert`, `tests/integration/storage-alerts.test.ts`, 15 tests). Retention cleanup `scripts/retention-cleanup.ts`: dry run by default, `--apply` only with `RETENTION_CLEANUP_CONFIRM=DELETE`, periods from env (empty = keep forever), one audit row per deletion (`tests/integration/retention.test.ts`, 20 tests; `docs/DEPLOY.md` 9.2).
+- Missing: the limit numbers and retention periods (business and legal decisions; unset means no cap / keep forever); who receives alerts when an organization has no ADMIN user; UploadThing private-file setting and conversion of old public files (`docs/MIGRATION_RUNBOOK.md` P2.7).
 
 ### Item 7: File upload/download security and scanning (PARTIAL)
 
@@ -118,11 +119,12 @@ As in the first audit: all API route files, the server actions and `src/proxy.ts
 - CI (`ac9106d`): `.github/workflows/ci.yml` runs prisma validate, migrations on a throwaway `carehomes_test` service, tsc, lint, build, Vitest and the secret scan on every pull request, with placeholder values only. Not yet run on GitHub (nothing was pushed). Playwright is not in CI.
 - Known defects are kept visible as expected-fail (item 1), not counted as passes.
 
-### Item 9: Admin and member workflow testing (PARTIAL)
+### Item 9: Admin and member workflow testing (IMPLEMENTED)
 
 - Fixed: moderator approval returned 500 when the approved copy could not be made (Word file, scanned PDF, storage down). Cause: commit `d17b3da` (2026-10-21, John Arnie Barba) made `approveRebuttal` fetch and watermark the raw document and throw before the route's failure-safe step. Approval now always succeeds, the rebuttal is flagged FAILED, audited, and the moderator can retry (`e47a3b5`). The three failing tests pass unchanged.
 - Covered as before: admin, moderator and member flows in Vitest and Playwright (`access-review`, `reports`, `moderation-queue`, `draft-watermark`, `claim-button`, `files-share-expiry`, `share-page`, `action-errors`), plus new `storage`.
-- Missing: browser tests of signup, login with the emailed code, and Stripe checkout and return; any record of a person testing these workflows on staging.
+- New on `code-finish`: `tests/e2e/login-code.spec.ts` (5: sign-in with password and the emailed code, wrong code, expired code, five wrong codes burn the code, lockout after five wrong passwords), `billing.spec.ts` (3: checkout and return, cancelled checkout, billing portal for the member's own customer), `workflows.spec.ts` (3: sign-up then sign-in; member submits a rebuttal that stays off the public page; admin approves it, the member is emailed, it goes public). Mail is composed by nodemailer and written to a test outbox, Stripe calls go to `tests/e2e/mock-stripe-server.ts`; both are refused unless the database is a `*_test` one (`src/lib/test-only.ts`). Found and fixed on the way: `PricingCard` sent signed-in members who clicked early to the login page.
+- A person testing on staging is tracked under item 14.
 
 ### Item 10: Monitoring and error tracking (PARTIAL)
 
@@ -132,13 +134,13 @@ As in the first audit: all API route files, the server actions and `src/proxy.ts
 
 ### Item 11: Payment and external service integrations (PARTIAL)
 
-Unchanged. Stripe signature check, idempotency and failure handling tested with Stripe mocked; email, UploadThing and Cloudinary mocked. Nothing in the repo shows a call to a live account. One Playwright test lets the browser start loading `checkout.stripe.com` with a fake session id (a public page, no keys).
+Stripe signature check, idempotency and failure handling tested with Stripe mocked; UploadThing and Cloudinary mocked. New: checkout and portal run in a browser against a local Stripe mock that sends a correctly signed webhook; every email path runs through real nodemailer 10 with an in-memory or outbox transport. Nothing in the repo shows a call to a live account. One Playwright test lets the browser start loading `checkout.stripe.com` with a fake session id (a public page, no keys).
 
 ### Item 12: Production deployment and release verification (PARTIAL)
 
 - Fixed (`3147231`): Dockerfile passes `NEXT_PUBLIC_*` (Cloudinary, GA, Notion, app URL, Sentry) as build arguments; no server secret is a build argument or image variable; `DATABASE_URL` reaches the build as a BuildKit secret; Node 22; non-root user; health check. `docker-compose.yml` matches. `tests/unit/docker.test.ts` checks all of this.
 - New: `docs/DEPLOY.md` (variables, first deploy, routine release, verification checklist, rollback, release record); CI workflow.
-- Missing: the Docker image build itself was not run here (root disk 95% full; an attempt failed with "no space left on device"); the CI workflow has not run on GitHub; no production deploy log; the migration and release sign-off tables are blank.
+- Missing: the Docker image build itself was not run here (root disk 95% full, 2.8 GB free, the build needs about 4-5 GB; not retried on `code-finish`; cleanup options in `docs/DEPLOY.md` 10); the CI workflow has not run on GitHub; no production deploy log; the migration and release sign-off tables are blank.
 
 ### Item 13: Rollback and recovery procedures (PARTIAL)
 
@@ -168,11 +170,11 @@ Other items that cannot reach IMPLEMENTED without a person:
 
 | Item | Proof needed |
 |---|---|
-| 1 | Dated record of each leaked secret being rotated (`docs/SECRET_ROTATION.md`, no values); the first production access review export; a decision on the nodemailer major upgrade |
+| 1 | Dated record of each leaked secret being rotated (`docs/SECRET_ROTATION.md`, no values); the first production access review export |
 | 5 | A filled row in `docs/BACKUP_RESTORE_RUNBOOK.md` section 6 from a real production backup |
-| 6 | The storage limit numbers per tier; UploadThing private-files and Cloudinary strict-transformation screenshots; proof old public files were converted |
+| 6 | The storage limit numbers per tier; the retention periods (or a decision to keep forever); alert recipients for organizations with no ADMIN user; UploadThing private-files and Cloudinary strict-transformation screenshots; proof old public files were converted |
 | 7 | `CLAMAV_HOST` set in production and the `clamav` service healthy, or a written decision to run without scanning; a staging EICAR test with date and result |
-| 9, 14 | Client UAT checklist with results, dates, testers and screenshots |
+| 14 | Client UAT checklist with results, dates, testers and screenshots |
 | 10 | Uptime monitor configuration and alert recipients; Sentry project, if wanted |
 | 11 | Stripe dashboard showing a completed checkout and successful webhook deliveries; one delivered login code email; one real upload each to UploadThing and Cloudinary |
 | 12 | A successful image build (CI or the server), the first green CI run on GitHub, the production deploy log, `prisma migrate status` on production, and the filled release and migration sign-off tables |
@@ -186,11 +188,11 @@ Resolved on this branch: the public PDF leak (was item 1 here), plain-text MFA c
 Still open:
 1. `docs/SOW_STATUS_NOW.md` and `docs/RELEASE_READINESS.md` (2026-10-31) predate this branch: lint counts (36 errors), the release verdict and test numbers are out of date.
 2. `docs/CHANGE_ORDER_DRAFT.md` row C1 says the "FOR ATTORNEY REVIEW ONLY" watermark is not implemented; `docs/SOW_STATUS_NOW.md` says it is built.
-3. `docs/CHANGE_ORDER_DRAFT.md` row A1 says 18 migrations; there are now 25.
+3. `docs/CHANGE_ORDER_DRAFT.md` row A1 says 18 migrations; there are now 26.
 4. SOW Section 11 says "quarterly permission audit"; the app implements a 90-day review.
 5. `src/app/(public)/privacy/page.tsx` and `docs/training/go-live-stabilization.md:5` use "CareHomesSupportDocs.com"; the rest of the site uses ".org".
 6. SOW Section 11 "encrypted storage": backup encryption is available in the script but not evidenced in use.
 
 ## 7. Plain-language summary for the client
 
-The web application is built and its automated checks pass: 742 automated tests pass, the production build succeeds, and the browser tests pass on both the development and production builds. Accounts, the three roles, permission checks, login lockout, the emailed login code (now stored only in a protected, scrambled form), signing users out everywhere, security headers and a tamper-resistant activity log are in place and tested. Two recent faults were found and fixed: an approved document could be read through a public data feed, and approving a rebuttal failed when its document could not be stamped. The framework has been updated to a patched version. New in this round: a health check for monitoring, optional error reporting, storage limits per organization with an admin usage page, optional virus scanning of uploaded files, backup and restore scripts that were tested on test data, automated checks for every proposed change, and written deployment and rollback steps. Some items are only partly done because they depend on settings or records outside the code: backup schedule and storage location, a restore test of a real backup, the production deployment record, virus scanning and monitoring being switched on in production, provider storage settings, live payment and email checks, the client's acceptance testing, training sessions and recordings, and signed acceptance documents. Seven third-party library advisories remain that need a larger library upgrade.
+The web application is built and its automated checks pass: 810 automated tests pass, the production build succeeds, and the browser tests pass on both the development and production builds. Accounts, the three roles, permission checks, login lockout, the emailed login code (now stored only in a protected, scrambled form), signing users out everywhere, security headers and a tamper-resistant activity log are in place and tested. Two recent faults were found and fixed: an approved document could be read through a public data feed, and approving a rebuttal failed when its document could not be stamped. The framework has been updated to a patched version. New in this round: a health check for monitoring, optional error reporting, storage limits per organization with an admin usage page, optional virus scanning of uploaded files, backup and restore scripts that were tested on test data, automated checks for every proposed change, and written deployment and rollback steps. Some items are only partly done because they depend on settings or records outside the code: backup schedule and storage location, a restore test of a real backup, the production deployment record, virus scanning and monitoring being switched on in production, provider storage settings, live payment and email checks, the client's acceptance testing, training sessions and recordings, and signed acceptance documents. New in the latest round: the email library was upgraded (closing four security advisories), browser tests now cover signing up, signing in with the emailed code, paying and managing a subscription, and a full member and admin workflow; administrators are emailed when their organization's storage is 80% and 100% full; and a cleanup job for old files and links exists but deletes nothing until someone sets retention periods and confirms. Seven third-party library advisories remain (one library, no fix yet).

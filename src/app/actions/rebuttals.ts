@@ -9,6 +9,7 @@ import type { ActionResult } from "@/types/action-result";
 import { detectMarkableKind } from "@/services/pdf-watermark.service";
 import { auditContextFromHeaders, recordAudit } from "@/services/audit.service";
 import { scanBytes, scanningEnabled } from "@/services/malware-scan.service";
+import { notifyModeratorsOfNewRebuttal } from "@/services/rebuttal-notification.service";
 
 cloudinary.config({
   cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
@@ -138,7 +139,7 @@ export async function submitRebuttal(formData: FormData): Promise<ActionResult> 
 
     const facility = await prisma.facility.findFirst({
       where: { id: facilityId, deletedAt: null },
-      select: { organizationId: true },
+      select: { organizationId: true, name: true },
     });
 
     if (!facility) {
@@ -200,6 +201,9 @@ export async function submitRebuttal(formData: FormData): Promise<ActionResult> 
       metadata: { facilityId, withDocument: documentUrl !== null },
       ...(await auditContextFromHeaders()),
     });
+
+    // Same moderator email as POST /api/rebuttal (one shared function).
+    await notifyModeratorsOfNewRebuttal({ rebuttalTitle: title, facilityName: facility.name });
 
     revalidatePath("/dashboard/rebuttals");
     revalidatePath("/moderation");

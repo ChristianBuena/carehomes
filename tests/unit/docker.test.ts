@@ -61,6 +61,13 @@ describe("Dockerfile", () => {
     expect(runner).toMatch(/HEALTHCHECK[\s\S]*\/api\/health/);
   });
 
+  it("the runtime image can run the retention cleanup one-off (docs/DEPLOY.md 9.2)", () => {
+    const runner = dockerfile.slice(dockerfile.lastIndexOf("FROM "));
+    for (const p of ["scripts", "src", "tsconfig.json"]) {
+      expect(runner, p).toMatch(new RegExp(`^COPY --from=builder --chown=app:app /app/${p} \\./${p}$`, "m"));
+    }
+  });
+
   it(".dockerignore keeps env files out of the build context", () => {
     for (const f of [".env", ".env.local", ".env.production", ".env.test"]) expect(dockerignore).toMatch(new RegExp(`^${f.replace(".", "\\.")}$`, "m"));
   });

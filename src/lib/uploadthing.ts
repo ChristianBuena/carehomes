@@ -7,6 +7,7 @@ import { recordAudit } from "@/services/audit.service";
 import { memberFileFetchUrl, readStoredBytes, uploadThingPrivateFiles } from "@/services/file-storage.service";
 import { scanAndRecordMemberFile, scanningEnabled } from "@/services/malware-scan.service";
 import { assertWithinStorageLimit, StorageLimitExceededError } from "@/services/storage.service";
+import { checkStorageAlerts } from "@/services/storage-alert.service";
 
 const f = createUploadthing();
 
@@ -82,6 +83,20 @@ export const ourFileRouter = {
                 targetId: created.id,
                 metadata: { fileType, size: file.size },
             });
+
+            // 80% / 100% storage alerts to the organization's ADMIN users.
+            // Never fails the upload (src/services/storage-alert.service.ts).
+            const owner = await prisma.user.findUnique({
+                where: { id: metadata.userId },
+                select: { organizationId: true },
+            });
+            if (owner?.organizationId) {
+                try {
+                    await checkStorageAlerts(owner.organizationId);
+                } catch (err) {
+                    console.error("[storage-alert] Check failed:", err instanceof Error ? err.message : "error");
+                }
+            }
 
             // Malware scan right after upload. Files go straight from the
             // browser to UploadThing, so this is the first moment the server

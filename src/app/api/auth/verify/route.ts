@@ -6,6 +6,7 @@ import {
   MFA_PENDING_COOKIE,
 } from "@/lib/jwt";
 import { verifyMfaOtp } from "@/services/mfa.service";
+import { NO_ORGANIZATION_MESSAGE } from "@/lib/auth-messages";
 import { auditContextFromRequest, recordAudit } from "@/services/audit.service";
 
 /**
@@ -74,9 +75,20 @@ export async function POST(req: NextRequest) {
     }
 
     if (!user.organizationId) {
+      // Every session carries an organization, so none can be issued. This is
+      // an account-setup problem, not a server error: say so plainly, record
+      // it, and do not sign the user in.
+      await recordAudit({
+        action: "AUTH_LOGIN_NO_ORGANIZATION",
+        actorId: user.id,
+        actorRole: user.role,
+        targetType: "User",
+        targetId: user.id,
+        ...auditContextFromRequest(req),
+      });
       return NextResponse.json(
-        { error: "User has no organization — contact support" },
-        { status: 500 }
+        { error: NO_ORGANIZATION_MESSAGE, code: "NO_ORGANIZATION" },
+        { status: 403 }
       );
     }
 

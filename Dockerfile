@@ -57,6 +57,10 @@ COPY --from=builder --chown=app:app /app/package.json /app/package-lock.json ./
 # Needed by `npx prisma migrate deploy` (run as a one-off, docs/DEPLOY.md).
 COPY --from=builder --chown=app:app /app/prisma ./prisma
 COPY --from=builder --chown=app:app /app/prisma.config.ts ./prisma.config.ts
+# Needed by `npx tsx scripts/retention-cleanup.ts` (run as a one-off, docs/DEPLOY.md 9.2).
+COPY --from=builder --chown=app:app /app/scripts ./scripts
+COPY --from=builder --chown=app:app /app/src ./src
+COPY --from=builder --chown=app:app /app/tsconfig.json ./tsconfig.json
 
 USER app
 EXPOSE 3000

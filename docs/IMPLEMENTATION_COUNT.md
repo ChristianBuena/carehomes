@@ -69,11 +69,10 @@ Fixed on this branch:
 Still built and verified from the first audit: login lockout, MFA for every role, session revoke, security headers, append-only audit log, access review (tests in `tests/integration/security.test.ts`, `session-revocation.test.ts`, `audit-log.test.ts`, `access-review.test.ts`).
 
 Still open:
-- 7 high npm advisories, all needing a major change:
+- npm audit after the nodemailer upgrade (`code-finish`): 7 findings (6 high, 1 moderate), all in `effect` / `@effect/platform`, none fixable without a major change or a downgrade. `nodemailer` was upgraded 7.0.13 to 10.6.1, which closes GHSA-c7w3-x93f-qmm8, GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3 and GHSA-wqvq-jvpq-h66f; every email path is tested through the real nodemailer with a fake transport (`tests/integration/email-transport.test.ts`), and `sendEmail` now refuses any recipient that is not exactly one plain address. Remaining:
 
 | Package | Advisory | Production impact |
 |---|---|---|
-| `nodemailer` 7.x | SMTP command and header injection (GHSA-c7w3-x93f-qmm8, GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3, GHSA-wqvq-jvpq-h66f) | Real but limited: the app's mailer (`src/lib/mailer.ts`) sets none of the affected options (`envelope`, transport `name`, `List-*` headers, `jsonTransport`). Fix: upgrade to 10.6.1 (major) and retest email |
 | `effect` via `uploadthing` 7.7.4, `@uploadthing/react`, `@uploadthing/shared` | AsyncLocalStorage context contamination under concurrent load (GHSA-38f7-945m-qr2g); ReDoS in Schema.TemplateLiteral (GHSA-7589-6fvf-x4pw) | Used inside UploadThing's upload handler. Whether this app's path triggers either is not verified. No fixed 7.x exists (npm offers only a downgrade to 6.13.3) |
 | `effect` via `prisma` / `@prisma/config` 7.10.1 | Same advisories | Prisma CLI and config loading only, not the request path. No fixed 7.x exists |
 

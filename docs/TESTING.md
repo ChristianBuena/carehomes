@@ -278,3 +278,99 @@ Two more checks run as ordinary Vitest tests:
 - `resetDb()` also empties `"AuditLog"`. That table rejects TRUNCATE by trigger, so the helper disables that one trigger for the truncate and re-enables it (test database only).
 - Expected-fail tests now: 9 (A-1, A-2, D-8 and F-1 were fixed and turned into normal tests).
 - The dev server can take more than the 60-second Playwright start timeout on a slow disk. Run with a local copy of `playwright.config.ts` that only raises `webServer.timeout` if that happens.
+
+## QA accounts (manual testing)
+
+`scripts/create-qa-accounts.ts` creates one sign-in for every role and plan,
+so a tester can click through the site without signing up or paying.
+
+### What it creates
+
+Every email is plus-addressed into the inbox named by `QA_EMAIL_BASE`
+(`tester@example.org` becomes `tester+qa-admin@example.org`, and so on):
+
+| Account             | Role      | Plan   | Status   | Organization | Facilities claimed |
+| ------------------- | --------- | ------ | -------- | ------------ | ------------------ |
+| `qa-admin`          | ADMIN     | TIER_C | ACTIVE   | QA Org Alpha | 0                  |
+| `qa-moderator`      | MODERATOR | TIER_C | ACTIVE   | QA Org Alpha | 0                  |
+| `qa-member-a`       | MEMBER    | TIER_A | ACTIVE   | QA Org A     | 1 (at the limit)   |
+| `qa-member-b1`      | MEMBER    | TIER_B | ACTIVE   | QA Org B     | 2                  |
+| `qa-member-b2`      | MEMBER    | TIER_B | ACTIVE   | QA Org B     | 1 (org total 3, at the limit) |
+| `qa-member-c`       | MEMBER    | TIER_C | ACTIVE   | QA Org C     | 10 (at the limit)  |
+| `qa-member-none`    | MEMBER    | NONE   | INACTIVE | QA Org D     | 0                  |
+| `qa-member-pastdue` | MEMBER    | TIER_B | PAST_DUE | QA Org E     | 0                  |
+| `qa-no-org`         | MEMBER    | —      | —        | (none)       | 0                  |
+
+It also creates 3 unclaimed facilities (`qa-facility-open-1..3`) and three
+rebuttals by `qa-member-b1`, all titled `[QA] …`: one PENDING for the
+moderator to work on, one APPROVED, and one REJECTED. The approved and rejected
+ones are marked as moderated by `qa-moderator`. All QA facility slugs start
+with `qa-facility-`. The memberships have no Stripe ids, so the billing portal
+does not work for these accounts.
+
+### Running it
+
+```bash
+# Against the local test database (the only setup where login codes go to a file, see below)
+QA_EMAIL_BASE=tester@example.org npx dotenv -e .env.test -- npm run qa:accounts
+
+# Against the local dev database named in .env
+QA_EMAIL_BASE=tester@example.org npm run qa:accounts
+
+# Delete every QA account, QA organization and QA facility (and anything those
+# accounts created), then build them again with new passwords
+QA_EMAIL_BASE=tester@example.org npx dotenv -e .env.test -- npm run qa:accounts -- --reset
+```
+
+- **Safety.** The script exits with code 1 before it connects to anything if
+  `NODE_ENV` is `production`, or if `DATABASE_URL` is not on `localhost` /
+  `127.0.0.1` / `::1`, does not name a `*_test` database, and its host is not
+  listed in `QA_ALLOWED_DB_HOSTS` (comma-separated, exact host names, for a
+  shared QA server). Never add a production host to that list.
+  `tests/unit/qa-accounts-guard.test.ts` checks this.
+- **Idempotent.** Running it again creates no duplicates. It puts the QA
+  organizations, memberships, roles, facilities and the three sample rebuttals
+  back to the state above. This also moves the pending sample back to PENDING
+  after a moderator has handled it. Facilities a tester claimed on top of
+  those are kept. Use `--reset` to remove them.
+- **Passwords.** Each account gets its own random password. Passwords are
+  written only to `qa-accounts.local` in the repository root
+  (`email<TAB>password`). The file is gitignored and is never printed. A
+  password stays the same between runs while that file still matches the
+  database. If the file is missing or wrong, the account gets a new password
+  and its old sessions are revoked. The script asks for mode 600, but the
+  NTFS project drive ignores it, so keep the file out of shared folders.
+- **Vitest and Playwright wipe the test database** (`resetDb()`). Run the
+  script again after a test run.
+
+### Signing in as a QA account
+
+1. Start the app (see "Where the login code appears" for which command).
+2. Open `http://localhost:3000/login` and enter the account's email and its
+   password from `qa-accounts.local`.
+3. Every login needs a 6-digit code sent by email (MFA). It is valid for 5
+   minutes. Enter it on the code screen. The code is stored only as a hash,
+   so it cannot be read from the database.
+
+### Where the login code appears
+
+**With the test database: in a local folder (no real email).** Setting
+`MAIL_OUTBOX_DIR` makes the mailer write each email to that folder as an
+`.eml` file instead of sending it. `src/lib/test-only.ts` allows this **only
+when `DATABASE_URL` names a `*_test` database**. With any other database the
+app refuses to send mail rather than write codes to disk.
+
+```bash
+QA_EMAIL_BASE=tester@example.org npx dotenv -e .env.test -- npm run qa:accounts
+npx dotenv -e .env.test -v MAIL_OUTBOX_DIR=.playwright-mail/qa -- npm run dev
+# after submitting the password, the newest file holds the code:
+ls -t .playwright-mail/qa/*.eml | head -1 | xargs grep -m1 "Your OTP is"
+```
+
+`.playwright-mail/` is gitignored.
+
+**With the dev database (`.env`): in the real inbox.** No outbox is
+possible, so the code is sent through the Gmail account in `EMAIL_USER` /
+`EMAIL_PASS` to the plus-addressed email. With most providers (Gmail, Google
+Workspace, Fastmail, Outlook.com) it arrives in the `QA_EMAIL_BASE` inbox
+itself. `QA_EMAIL_BASE` must therefore be an inbox the tester can read.

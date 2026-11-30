@@ -11,6 +11,7 @@
     "scan:secrets:history": "tsx scripts/secret-scan.ts --history",
     "retention:cleanup": "tsx scripts/retention-cleanup.ts",
     "db:seed": "npx prisma db seed",
+    "qa:accounts": "tsx scripts/create-qa-accounts.ts",
     "postinstall": "prisma generate",
     "test": "dotenv -e .env.test -- vitest run",
     "test:watch": "dotenv -e .env.test -- vitest",

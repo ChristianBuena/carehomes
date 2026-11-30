@@ -38,6 +38,8 @@ test("member: sign in with code, submit a rebuttal, see it pending and not publi
   await createMembership({ organizationId: org.id, plan: "TIER_A", status: "ACTIVE" });
   const member = await createUserWithPassword({ organizationId: org.id, role: "MEMBER", email: "wf-member@example.com", password: PASSWORD });
   const facility = await createFacility({ organizationId: org.id, createdById: member.id, name: "Workflow Member Facility" });
+  const moderatorOrg = await createOrg({ name: "Moderation Team" });
+  const moderator = await createUserWithPassword({ organizationId: moderatorOrg.id, role: "MODERATOR", email: "wf-moderator@example.com", password: "unused-pass-2" });
   const title = "Workflow response to citation 4410";
 
   await signInWithCode(page, member.email, PASSWORD);
@@ -56,6 +58,12 @@ test("member: sign in with code, submit a rebuttal, see it pending and not publi
 
   const saved = await findRebuttalByTitle(title);
   expect(saved).toMatchObject({ status: "PENDING", facilityId: facility.id });
+
+  // The dashboard form now emails moderators, like POST /api/rebuttal (small-fixes).
+  await expect
+    .poll(async () => (await emailsTo(moderator.email)).map((m) => m.headers.subject), { timeout: 15000 })
+    .toEqual(["CareHomesSupportDocs.org — New Rebuttal Submitted for Review"]);
+  expect((await emailsTo(moderator.email))[0].text).toContain(`Rebuttal Title: ${title}`);
 
   // Not approved yet: the public facility page must not show it.
   const pub = await page.request.get(`/facilities/${facility.slug}`);

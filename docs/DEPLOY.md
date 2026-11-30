@@ -115,7 +115,7 @@ Write down what happened, when, and what was lost, in the release record below, 
 - Rotating any secret that was ever committed (`docs/SECRET_ROTATION.md`) before the first production deploy.
 - Provider settings: UploadThing private files, Cloudinary strict transformations (`docs/MIGRATION_RUNBOOK.md` P2.7).
 
-## 9. Storage alerts
+## 9. Storage alerts and retention cleanup
 
 ### 9.1 Storage alerts (automatic)
 
@@ -126,3 +126,27 @@ When an organization's member files reach **80%** and then **100%** of its limit
 - Jumping straight past both thresholds sends only the 100% email.
 - If every email fails, the alert is not marked as sent and the next upload retries. Every sent alert is in the audit log (`STORAGE_ALERT_SENT`).
 - **Check before go-live:** member organizations usually have only `MEMBER` users. An organization with no `ADMIN` user gets no email (the alert is still recorded and logged with 0 recipients). Decide whether that is acceptable.
+
+### 9.2 Retention cleanup (manual or scheduled, dry run by default)
+
+`scripts/retention-cleanup.ts` deletes data older than the periods below. **Nothing is deleted unless a person or a scheduler runs it with `--apply` and `RETENTION_CLEANUP_CONFIRM=DELETE`.** Every period is empty by default (= keep forever, category skipped).
+
+| Variable (whole days) | What is deleted | What stays |
+|---|---|---|
+| `RETENTION_DELETED_USER_FILES_DAYS` | UploadThing files that no `MemberFile` row and no template URL refers to (files of deleted users; uploads whose record was never written). Age = UploadThing upload time | Every file with a database row |
+| `RETENTION_REVOKED_SHARE_LINK_DAYS` | Share links revoked this long ago, with their file list and access-log rows | The shared files; download events in `AuditLog` |
+| `RETENTION_REJECTED_REBUTTAL_DAYS` | The Cloudinary document and the approved copy of rebuttals rejected this long ago (age = latest rejection, and not edited since) | The rebuttal row, its text, its moderation history |
+
+```bash
+# 1. Dry run: lists what is due (ids and keys only). Changes nothing.
+docker compose run --rm app npx tsx scripts/retention-cleanup.ts
+
+# 2. Delete what the dry run listed (each deletion writes an AuditLog row):
+docker compose run --rm -e RETENTION_CLEANUP_CONFIRM=DELETE app npx tsx scripts/retention-cleanup.ts --apply
+```
+
+Outside Docker: `npm run retention:cleanup` and `RETENTION_CLEANUP_CONFIRM=DELETE npm run retention:cleanup -- --apply`.
+
+Exit codes: 0 done, 1 at least one deletion failed (listed; the rest went ahead), 2 refused (no confirmation, unknown argument, malformed period). Safety rules in the code: a malformed period refuses to run; the orphan-file category refuses if UploadThing has files but the database has none (wrong database or account); each row is re-checked just before it is deleted.
+
+Take a backup first (`scripts/backup.sh`); the database part of a deletion can be restored from it, the UploadThing and Cloudinary files cannot. The periods are a business and legal decision and are not set here.

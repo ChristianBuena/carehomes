@@ -9,6 +9,7 @@
     "lint": "eslint",
     "scan:secrets": "tsx scripts/secret-scan.ts",
     "scan:secrets:history": "tsx scripts/secret-scan.ts --history",
+    "retention:cleanup": "tsx scripts/retention-cleanup.ts",
     "db:seed": "npx prisma db seed",
     "postinstall": "prisma generate",
     "test": "dotenv -e .env.test -- vitest run",

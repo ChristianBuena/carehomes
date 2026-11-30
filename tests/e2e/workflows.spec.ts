@@ -100,3 +100,25 @@ test("admin: sign in with code, approve a pending rebuttal, member is emailed, r
 
   await logout(page);
 });
+
+test("new member: sign up through the form, then sign in with the emailed code", async ({ page }) => {
+  test.setTimeout(180000);
+  const email = "wf-signup@example.com";
+  const password = "Signup-Pass-77!";
+
+  await page.goto("/auth/signup");
+  await page.getByPlaceholder("John Doe").fill("Signup Owner");
+  await page.getByPlaceholder("you@example.com").fill(email);
+  await page.getByPlaceholder("At least 8 characters").fill(password);
+  await page.getByPlaceholder("Repeat password").fill(password);
+  await page.getByRole("button", { name: "Sign Up" }).click();
+
+  await page.waitForURL(/\/auth\/login\?success=/);
+  await expect(page.getByText("Account created successfully")).toBeVisible();
+  // No email at signup: the first email is the login code.
+  expect(await emailsTo(email)).toHaveLength(0);
+
+  await signInWithCode(page, email, password);
+  await expect(page).toHaveURL(/\/dashboard/);
+  expect(await emailsTo(email)).toHaveLength(1);
+});

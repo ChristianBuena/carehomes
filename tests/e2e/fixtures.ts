@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import path from "node:path";
 import { signToken } from "@/lib/jwt";
 import type { Page } from "@playwright/test";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { parseMail, type ParsedMail } from "../helpers/mail";
 
 const execFileP = promisify(execFile);
@@ -23,7 +23,12 @@ type Org = { id: string; name: string };
 type User = { id: string; email: string; role: "MEMBER" | "MODERATOR" | "ADMIN"; organizationId: string | null };
 type Facility = { id: string; slug: string; name: string; createdById: string | null; organizationId: string | null };
 
-export const resetDb = () => run<void>("reset");
+/** Empties the test database and the mail outbox, so each test starts with no data and no mail. */
+export const resetDb = async () => {
+  await run<void>("reset");
+  const outbox = process.env.E2E_MAIL_OUTBOX_DIR;
+  if (outbox) await rm(outbox, { recursive: true, force: true });
+};
 export const createOrg = (args?: { name?: string }) => run<Org>("createOrg", args);
 export const createMembership = (args: {
   organizationId: string;

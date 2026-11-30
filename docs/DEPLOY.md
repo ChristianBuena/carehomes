@@ -150,3 +150,39 @@ Outside Docker: `npm run retention:cleanup` and `RETENTION_CLEANUP_CONFIRM=DELET
 Exit codes: 0 done, 1 at least one deletion failed (listed; the rest went ahead), 2 refused (no confirmation, unknown argument, malformed period). Safety rules in the code: a malformed period refuses to run; the orphan-file category refuses if UploadThing has files but the database has none (wrong database or account); each row is re-checked just before it is deleted.
 
 Take a backup first (`scripts/backup.sh`); the database part of a deletion can be restored from it, the UploadThing and Cloudinary files cannot. The periods are a business and legal decision and are not set here.
+
+## 10. Disk space on the build machine
+
+Measured on the development machine on 2026-11-30 (read-only `du` / `df`). The Docker (Podman) image build needs several GB **on the root disk**, where container storage lives, not on the project drive.
+
+| Location | Size | Disk | Safe to remove? |
+|---|---|---|---|
+| `/` free space | 2.8 GB free of 47 GB (95% used) | root | — |
+| `/var/lib/dnf/offline` | 9.7 GB | root | Yes, if no OS upgrade is waiting to be installed: it is a downloaded offline upgrade |
+| `/var/cache/libdnf5` | 5.1 GB | root | Yes: package cache, re-downloaded when needed |
+| `/var/lib/flatpak` | 7.2 GB | root | Only unused runtimes |
+| `~/.local/share/containers` (Podman images) | 645 MB (`postgres:18`, `node:22-alpine`) | root | Yes, but they are re-pulled for the next build and restore drill |
+| `~/.cache/ms-playwright` | 681 MB | root | Only if browser tests are not run here |
+| `~/.npm` | 1.4 GB | root | Yes: npm download cache |
+| `node_modules` | 1.4 GB | project drive | No (needed to build and test) |
+| `.next` | 1.8 GB | project drive | Yes: build output, recreated by `npm run build` / `next dev` |
+| `test-results`, `playwright-report`, `.playwright-mail` | under 1 MB | project drive | Yes: test artifacts |
+
+Commands, smallest risk first. The first block only touches this project; the rest need a person to decide and most need `sudo`:
+
+```bash
+# Project build output and test artifacts (recreated on the next build / test run)
+rm -rf .next test-results playwright-report .playwright-mail
+
+# User caches (re-downloaded when needed)
+npm cache clean --force
+podman image prune          # dangling images only; add -a to remove all unused images
+
+# System (sudo; check first that no OS upgrade is pending: `sudo dnf offline status`)
+sudo dnf offline clean      # removes the downloaded offline upgrade in /var/lib/dnf/offline
+sudo dnf clean packages     # package cache in /var/cache/libdnf5
+flatpak uninstall --unused
+sudo journalctl --vacuum-size=100M
+```
+
+**Image build on this machine (2026-11-30): not retried.** The image needs roughly 4 to 5 GB on the root disk (`node_modules`, about 1.4 GB, is stored twice: in the build stage and again in the runtime layer, plus the production `.next` output), and only 2.8 GB is free. The previous attempt failed with "no space left on device". Removing `.next` and test artifacts does not help, because they are on the project drive, not the root disk. Free at least 6 GB on `/` (the `dnf` lines above free about 15 GB), then run `docker compose build app`, or build the image on CI or on the server instead of this machine.

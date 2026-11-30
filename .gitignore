@@ -55,3 +55,6 @@ next-env.d.ts
 
 # Playwright mail outbox (test-only)
 /.playwright-mail/
+
+# QA account passwords written by scripts/create-qa-accounts.ts (never commit)
+/qa-accounts.local

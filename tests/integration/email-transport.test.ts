@@ -210,3 +210,12 @@ describe("nodemailer 10 with a fake transport: every email path", () => {
     expect(sent.map((m) => m.envelope.to)).toEqual([["first.last+tag@sub.example.com"]]);
   });
 });
+
+describe("tests/helpers/mail parseMail", () => {
+  it("decodes the non-ASCII subjects nodemailer encodes (RFC 2047)", async () => {
+    await sendEmail({ to: "a@example.com", subject: "CareHomesSupportDocs.org — Your Rebuttal Has Been Approved", text: "t" });
+    const mail = parseMail(sent[0].raw);
+    expect(mail.raw).toMatch(/^Subject: =\?UTF-8\?/m);
+    expect(mail.headers.subject).toBe("CareHomesSupportDocs.org — Your Rebuttal Has Been Approved");
+  });
+});

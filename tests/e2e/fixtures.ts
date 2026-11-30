@@ -3,6 +3,8 @@ import { promisify } from "node:util";
 import path from "node:path";
 import { signToken } from "@/lib/jwt";
 import type { Page } from "@playwright/test";
+import { readdir, readFile } from "node:fs/promises";
+import { parseMail, type ParsedMail } from "../helpers/mail";
 
 const execFileP = promisify(execFile);
 const CLI_PATH = path.resolve(__dirname, "db-cli.ts");
@@ -27,6 +29,7 @@ export const createMembership = (args: {
   organizationId: string;
   plan?: "NONE" | "TIER_A" | "TIER_B" | "TIER_C";
   status?: "ACTIVE" | "INACTIVE" | "PAST_DUE" | "CANCELED";
+  stripeCustomerId?: string;
 }) => run("createMembership", args);
 export const createUser = (args: {
   organizationId?: string | null;
@@ -94,4 +97,78 @@ export async function loginAs(page: Page, user: User) {
   await page.context().addCookies([
     { name: "auth-token", value: token, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" },
   ]);
+}
+
+// ── Login with password + emailed code, Stripe (code-finish) ────────────────
+// The app servers run with MAIL_OUTBOX_DIR and STRIPE_API_BASE_URL set (see
+// tests/e2e/servers.ts): mail is composed by nodemailer and written to disk,
+// Stripe calls go to tests/e2e/mock-stripe-server.ts. Nothing leaves the machine.
+
+export const createUserWithPassword = (args: {
+  organizationId?: string | null;
+  role?: "MEMBER" | "MODERATOR" | "ADMIN";
+  email?: string;
+  name?: string;
+  password: string;
+}) => run<User>("createUserWithPassword", args);
+export const expireOtps = (email: string) => run("expireOtps", { email });
+export const getMembership = (organizationId: string) =>
+  run<{ plan: string; status: string; maxFacilities: number; stripeCustomerId: string | null; stripeSubscriptionId: string | null } | null>(
+    "getMembership",
+    { organizationId }
+  );
+export const getRebuttalStatus = (id: string) => run<{ status: RebuttalStatus } | null>("getRebuttalStatus", { id });
+export const findRebuttalByTitle = (title: string) =>
+  run<{ id: string; status: RebuttalStatus; facilityId: string | null } | null>("findRebuttalByTitle", { title });
+
+function outboxDir(): string {
+  const dir = process.env.E2E_MAIL_OUTBOX_DIR;
+  if (!dir) throw new Error("E2E_MAIL_OUTBOX_DIR is not set (see playwright.config.ts)");
+  return dir;
+}
+
+/** Every email written to the outbox for `to`, oldest first. */
+export async function emailsTo(to: string): Promise<ParsedMail[]> {
+  const dir = outboxDir();
+  let names: string[] = [];
+  try {
+    names = (await readdir(dir)).filter((n) => n.endsWith(".eml")).sort();
+  } catch {
+    return [];
+  }
+  const mails = await Promise.all(names.map(async (n) => parseMail(await readFile(path.join(dir, n), "utf8"))));
+  return mails.filter((m) => m.headers.to === to);
+}
+
+/** Waits for the newest login-code email to `to` beyond `seen` and returns the code. */
+export async function waitForLoginCode(to: string, seen = 0, timeoutMs = 15000): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const mails = await emailsTo(to);
+    if (mails.length > seen) {
+      const code = /Your OTP is: (\d{6})/.exec(mails.at(-1)!.text)?.[1];
+      if (code) return code;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error(`no login-code email reached the outbox for ${to}`);
+}
+
+export async function mockStripeCalls(): Promise<{ method: string; path: string; params: Record<string, string> }[]> {
+  const base = process.env.E2E_MOCK_STRIPE_URL;
+  if (!base) throw new Error("E2E_MOCK_STRIPE_URL is not set (see playwright.config.ts)");
+  return (await fetch(`${base}/__log`)).json();
+}
+
+/** Signs in through the real form: password, then the code from the outbox. */
+export async function signInWithCode(page: Page, email: string, password: string) {
+  const before = (await emailsTo(email)).length;
+  await page.goto("/login");
+  await page.getByPlaceholder("you@example.com").fill(email);
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole("button", { name: "Login" }).click();
+  await page.getByText("Enter the 6-digit code sent to your email").waitFor();
+  const code = await waitForLoginCode(email, before);
+  await page.getByPlaceholder("123456").fill(code);
+  await page.waitForURL(/\/dashboard/);
 }

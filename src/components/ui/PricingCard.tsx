@@ -27,15 +27,19 @@ export function PricingCard({
   ctaLabel,
   currentPlan,
 }: PricingCardProps) {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
   const isCurrentPlan = currentPlan === planId;
+  const toLogin = () => router.push("/login?redirect=/pricing");
 
   const handleSubscribe = async () => {
-    if (!isAuthenticated) {
-      router.push("/login?redirect=/pricing");
+    // Only redirect early once the session check has answered "signed out".
+    // While it is still running, the server decides (401 below), so a signed-in
+    // member who clicks straight away is not sent to the login page.
+    if (!authLoading && !isAuthenticated) {
+      toLogin();
       return;
     }
 
@@ -46,6 +50,7 @@ export function PricingCard({
       // If they already have a plan, direct them to the portal to upgrade/downgrade safely
       if (currentPlan) {
         const res = await fetch("/api/stripe/portal", { method: "POST" });
+        if (res.status === 401) return toLogin();
         const data = await res.json();
         if (res.ok && data.url) {
           window.location.href = data.url;
@@ -58,6 +63,7 @@ export function PricingCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan: planId }),
       });
+      if (res.status === 401) return toLogin();
 
       const data = await res.json();
       if (res.ok && data.url) {

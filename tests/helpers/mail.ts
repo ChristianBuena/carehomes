@@ -11,6 +11,17 @@ export type ParsedMail = {
   html: string;
 };
 
+/** RFC 2047 encoded words (=?UTF-8?Q?...?= / =?UTF-8?B?...?=), as nodemailer writes non-ASCII headers. */
+function decodeWords(value: string): string {
+  return value
+    .replace(/\?=\s+=\?/g, "?==?")
+    .replace(/=\?([^?]+)\?([QqBb])\?([^?]*)\?=/g, (_, _charset: string, enc: string, text: string) => {
+      if (enc.toUpperCase() === "B") return Buffer.from(text, "base64").toString("utf8");
+      const bytes = text.replace(/_/g, " ").replace(/=([0-9A-F]{2})/gi, (__, h: string) => String.fromCharCode(parseInt(h, 16)));
+      return Buffer.from(bytes, "latin1").toString("utf8");
+    });
+}
+
 function splitHead(block: string): [Record<string, string>, string] {
   const idx = block.indexOf("\n\n");
   const head = idx === -1 ? block : block.slice(0, idx);
@@ -18,7 +29,7 @@ function splitHead(block: string): [Record<string, string>, string] {
   const headers: Record<string, string> = {};
   for (const line of head.replace(/\n[ \t]+/g, " ").split("\n")) {
     const c = line.indexOf(":");
-    if (c > 0) headers[line.slice(0, c).trim().toLowerCase()] = line.slice(c + 1).trim();
+    if (c > 0) headers[line.slice(0, c).trim().toLowerCase()] = decodeWords(line.slice(c + 1).trim());
   }
   return [headers, body];
 }

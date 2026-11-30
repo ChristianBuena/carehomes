@@ -8,6 +8,29 @@ fixed, the open items from round 2 are closed, and the areas skipped in the
 first pass have been tested. Round 3 **reported** the defects it found in
 those areas without fixing them; they are the first list below.
 
+## Code-finish pass (branch `code-finish`, 2026-11-30)
+
+Every fix has a regression test; nothing was pushed. Test database only.
+
+| Item | Outcome | Proof |
+|---|---|---|
+| nodemailer 7.x: four high SMTP/header-injection advisories | **FIXED.** 10.6.1. `sendEmail` also refuses any recipient that is not exactly one plain address (nodemailer reads `to` as a list) | `tests/integration/email-transport.test.ts` (real nodemailer, in-memory transport, every email path) |
+| No browser test of signup, login with code, checkout, billing portal | **FIXED.** Specs drive the real forms; mail goes to a test outbox, Stripe to a local mock | `tests/e2e/login-code.spec.ts`, `billing.spec.ts`, `workflows.spec.ts` (dev and production build) |
+| `PricingCard`: a signed-in member who clicked a plan before the session check returned was sent to the login page | **FIXED.** The server's 401 decides while the check is running | `tests/e2e/billing.spec.ts` (clicks straight after load) |
+| Storage reached 80% / 100% with nobody told | **FIXED.** Email to the organization's ADMIN users, once per threshold | `tests/integration/storage-alerts.test.ts` |
+| No retention or cleanup job | **BUILT, OFF.** Dry run by default; `--apply` needs `RETENTION_CLEANUP_CONFIRM=DELETE`; periods empty = keep forever | `tests/integration/retention.test.ts`, `tests/unit/retention-storage.test.ts`; `docs/DEPLOY.md` 9.2 |
+
+New findings, not fixed (outside the requested scope):
+
+| Severity | Issue | Where |
+|---|---|---|
+| Medium | A user with no organization cannot sign in: `POST /api/auth/verify` returns 500 "User has no organization". Admins and moderators created without an organization (as the tests do) are locked out; `prisma/seed.ts` gives the seeded admin one, so a normal setup works | `src/app/api/auth/verify/route.ts:75` |
+| Medium | Moderators are not emailed about rebuttals submitted through the dashboard form: the server action `submitRebuttal` sends no email; only `POST /api/rebuttal` does | `src/app/actions/rebuttals.ts` |
+| Decision | Storage alerts go to ADMIN users **of the organization**. Member organizations usually have only MEMBER users, so in practice many alerts reach nobody (recorded and audited with 0 recipients). Confirm the recipients | `src/services/storage-alert.service.ts` |
+| Low | Test-only settings `MAIL_OUTBOX_DIR` and `STRIPE_API_BASE_URL` exist in the code. They are refused unless `DATABASE_URL` names a `*_test` database; keep them empty everywhere else | `src/lib/test-only.ts`, `tests/unit/test-only.test.ts` |
+
+Still open from before: the `effect` advisories (6 high, 1 moderate, via `uploadthing` and `prisma`, no fixed 7.x); the 8 expected-fail defects below; the Docker image build has not run on this machine (disk, `docs/DEPLOY.md` section 10).
+
 ## Release-blockers pass (branch `release-blockers`, 2026-10-31)
 
 Fixes for the NO-GO audit (docs/RELEASE_READINESS.md). Every fix has a

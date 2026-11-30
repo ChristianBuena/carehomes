@@ -324,3 +324,36 @@ then `npx prisma migrate resolve --rolled-back 20261130100000_hash_mfa_otp_codes
 |---|---|---|---|---|---|
 | dev (`carehomes`) | | | | | |
 | production | | | | | |
+
+# Part 4: storage alerts (branch `code-finish`, 2026-11-30)
+
+One migration, applied to `carehomes_test` only. Not run against dev or production.
+
+| Order | Migration | What it does | Destructive? |
+|---|---|---|---|
+| 11 | `20261201100000_add_storage_alert` | `CREATE TABLE "StorageAlert"` with a unique index on (`organizationId`, `thresholdPct`, `limitBytes`) and a foreign key to `Organization` (`ON DELETE CASCADE`) | No. New table only; no existing row or column changes. Safe to apply before the code |
+
+## P4.1 Order and steps
+
+Apply before or together with the code: the code writes to `StorageAlert` after an upload that reaches 80% or 100% of a storage limit. If the table is missing, the alert check fails and is logged (`[storage-alert] Check failed`); the upload itself still succeeds. Steps are the same as Part 1 sections 2 to 5.
+
+## P4.2 Verify
+
+```sql
+SELECT count(*) FROM "StorageAlert";   -- 0 right after the migration
+```
+
+## P4.3 Rollback
+
+```sql
+DROP TABLE "StorageAlert";
+```
+
+then `npx prisma migrate resolve --rolled-back 20261201100000_add_storage_alert`. Alerts already sent are forgotten, so an organization above 80% gets its alert again after the next upload.
+
+## P4.4 Sign-off
+
+| Database | Status checked | Backup taken (file, size) | Deploy run | Verification passed | By / date |
+|---|---|---|---|---|---|
+| dev (`carehomes`) | | | | | |
+| production | | | | | |
